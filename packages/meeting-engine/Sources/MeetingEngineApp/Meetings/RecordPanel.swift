@@ -5,6 +5,9 @@ struct RecordPanel: View {
 	@EnvironmentObject var controller: RecordingController
 	@EnvironmentObject var settings: AppSettings
 	@EnvironmentObject var detector: MeetingDetector
+	/// The personal note being typed during a live recording (sent on ⏎).
+	@State private var noteDraft = ""
+	@FocusState private var noteFieldFocused: Bool
 
 	/// Title of the meeting currently being processed (derived from its note path).
 	private var activeTitle: String? {
@@ -70,6 +73,28 @@ struct RecordPanel: View {
 			.disabled(controller.busy || (settings.meetingsDirURL == nil && !controller.isRecording))
 			.help(settings.meetingsDirURL == nil ? "Choose a notes folder in Settings first" : "")
 
+			// Jot something down mid-meeting: it lands in the note under "My notes",
+			// stamped with the time it was written, and the summary takes it into
+			// account. Only while recording - afterwards the meeting's Notes tab is
+			// the place to edit them.
+			if controller.isRecording {
+				HStack(spacing: 6) {
+					Image(systemName: "square.and.pencil").foregroundStyle(.secondary)
+					TextField("Add a personal note…", text: $noteDraft)
+						.textFieldStyle(.roundedBorder)
+						.focused($noteFieldFocused)
+						.onSubmit(addNote)
+					Button(action: addNote) { Image(systemName: "plus.circle.fill") }
+						.buttonStyle(.borderless)
+						.disabled(noteDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+						.help("Add this note to the meeting (⏎)")
+				}
+				if controller.personalNoteCount > 0 {
+					Text("\(controller.personalNoteCount) note\(controller.personalNoteCount == 1 ? "" : "s") added to this meeting")
+						.font(.caption2).foregroundStyle(.secondary)
+				}
+			}
+
 			if controller.busy {
 				if let title = activeTitle {
 					Text(title)
@@ -103,8 +128,27 @@ struct RecordPanel: View {
 			// Once recording, drop the nudge for this call so it doesn't reappear
 			// after the recording stops while the meeting is still going.
 			if controller.isRecording { detector.dismiss() }
+			noteDraft = ""
+		}
+		// "Add a Note…" in the menu bar brings the window up with the cursor already
+		// in the field - you're in your meeting app, not in ours, when you need it.
+		.onReceive(NotificationCenter.default.publisher(for: .focusPersonalNote)) { _ in
+			if controller.isRecording { noteFieldFocused = true }
 		}
 	}
+
+	private func addNote() {
+		let text = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !text.isEmpty else { return }
+		controller.addPersonalNote(text)
+		noteDraft = ""
+		noteFieldFocused = true
+	}
+}
+
+extension Notification.Name {
+	/// Posted from the menu bar to put the cursor in the personal-note field.
+	static let focusPersonalNote = Notification.Name("focusPersonalNote")
 }
 
 struct LevelBar: View {

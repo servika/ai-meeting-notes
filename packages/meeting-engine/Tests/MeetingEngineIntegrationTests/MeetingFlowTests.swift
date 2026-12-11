@@ -64,10 +64,11 @@ final class MeetingFlowTests: XCTestCase {
 
 	// MARK: helpers
 
-	private func writeNote(duration: Int, transcript: String = "_Recording in progress…_") throws {
+	private func writeNote(duration: Int, transcript: String = "_Recording in progress…_", personal: String = "") throws {
 		let note = RecordingController.buildNote(
 			title: title, date: "2026-06-24 10-00-00", audioBase: audioBase,
-			durationSeconds: duration, speakerCount: 0, summary: "", transcript: transcript)
+			durationSeconds: duration, speakerCount: 0, personalNotes: personal,
+			summary: "", transcript: transcript)
 		try note.write(to: notePath, atomically: true, encoding: .utf8)
 	}
 
@@ -161,6 +162,43 @@ final class MeetingFlowTests: XCTestCase {
 
 		XCTAssertEqual(stub.requests.count, 1)
 		XCTAssertTrue(stub.requests[0].contains("Quarterly numbers look fine."), stub.requests[0])
+	}
+
+	// MARK: your own notes
+
+	func testYourOwnNotesSurviveAReGenerateAndReachTheSummaryEngine() throws {
+		let mine = "- [1:20] ask about the budget\n- [4:02] follow up with Dana"
+		try writeNote(duration: 60, personal: mine)
+		useWhisper(try StubWhisper.emitting(in: vault,
+			system: [(0, 2, "Nothing about the budget was said.")], mic: []))
+		let stub = try StubSummaryServer.returning("## Short summary\nDone.", in: vault)
+		useSummaryEngine(stub)
+
+		let m = meeting()
+		runToCompletion { controller.regenerate(m) }
+
+		let note = try noteContent()
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: note), mine, note)
+		XCTAssertTrue(note.contains("## Short summary\nDone."), note)
+		XCTAssertEqual(stub.requests.count, 1)
+		XCTAssertTrue(stub.requests[0].contains("ask about the budget"),
+			"the summary must be written with your notes in hand: \(stub.requests[0])")
+	}
+
+	func testEditingYourNotesLeavesTheSummaryAndTranscriptAlone() throws {
+		useWhisper(try StubWhisper.emitting(in: vault, system: [(0, 2, "Recorded speech.")], mic: []))
+		useSummaryEngine(try StubSummaryServer.returning("## Short summary\nShipped.", in: vault))
+		runToCompletion { controller.regenerate(meeting()) }
+		let generated = try noteContent()
+
+		store.savePersonalNotes("- [0:05] my own line", for: meeting())
+
+		let note = try noteContent()
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: note), "- [0:05] my own line")
+		XCTAssertTrue(note.contains("## Short summary\nShipped."), note)
+		XCTAssertTrue(note.contains("Recorded speech."), note)
+		XCTAssertEqual(RecordingController.noteWithPersonalNotes(note, ""), generated,
+			"saving notes must change nothing else in the note")
 	}
 
 	func testAFailedSummaryKeepsTheTranscriptAndSaysSo() throws {

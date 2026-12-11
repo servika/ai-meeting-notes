@@ -37,6 +37,15 @@ struct MenuBarContent: View {
 		}
 		.disabled(controller.busy)
 
+		// A menu can't host a text field, so this opens the window with the cursor
+		// already in the note field.
+		if controller.isRecording {
+			Button("Add a Note…") {
+				Self.activateApp()
+				NotificationCenter.default.post(name: .focusPersonalNote, object: nil)
+			}
+		}
+
 		Divider()
 
 		Button("Open AI Meeting Notes") { Self.activateApp() }

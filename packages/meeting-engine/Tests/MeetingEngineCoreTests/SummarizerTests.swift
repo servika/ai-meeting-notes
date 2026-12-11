@@ -26,6 +26,18 @@ final class SummarizerPromptTests: XCTestCase {
 	func testFillReplacesEveryPlaceholderOccurrence() {
 		XCTAssertEqual(Summarizer.fill("{{transcript}}/{{transcript}}", with: "X"), "X/X")
 	}
+
+	func testPersonalNotesAreAppendedAndMarkedAsNotSpoken() {
+		let text = Summarizer.withNotes("[0:00] **You:** hi", "- [1:20] budget?")
+		XCTAssertTrue(text.hasPrefix("[0:00] **You:** hi"), text)
+		XCTAssertTrue(text.contains("- [1:20] budget?"), text)
+		XCTAssertTrue(text.contains("not in the transcript"), text)
+	}
+
+	func testWithoutPersonalNotesTheTranscriptIsHandedOverUnchanged() {
+		XCTAssertEqual(Summarizer.withNotes("TEXT", ""), "TEXT")
+		XCTAssertEqual(Summarizer.withNotes("TEXT", "  \n "), "TEXT")
+	}
 }
 
 final class SummarizerChunkTests: XCTestCase {

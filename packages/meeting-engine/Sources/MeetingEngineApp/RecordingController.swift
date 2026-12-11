@@ -17,6 +17,8 @@ final class RecordingController: ObservableObject {
 	@Published var remaining: String = ""
 	/// The meeting currently being recorded or processed (for selection + row icon).
 	@Published var activeID: String?
+	/// How many personal notes you've jotted into the current recording (UI feedback).
+	@Published private(set) var personalNoteCount = 0
 
 	private var recorder: MeetingRecorder?
 	private var stamp = ""
@@ -74,6 +76,7 @@ final class RecordingController: ObservableObject {
 			try r.start(outBase: outBase, appName: nil)
 			recorder = r
 			isRecording = true
+			personalNoteCount = 0
 			startWatchdog()
 			status = "Recording… click Stop when the meeting ends."
 			// Show the new meeting in the list immediately (and select it), so it's
@@ -119,8 +122,11 @@ final class RecordingController: ObservableObject {
 			// New recordings seed their speaker count from the current setting; it's
 			// then persisted per meeting and can be corrected before re-generating.
 			let speakers = self.settings.speakerRecognitionEnabled ? self.settings.speakerCount : 0
+			// What you jotted during the meeting - fed to the summarizer as your own
+			// emphasis (the notes were never spoken, so they aren't in the transcript).
+			let jotted = self.personalNotes(at: self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL))
 			do {
-				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: result.systemURL.path, micWav: result.micURL.path, speakerCount: speakers, cancel: token)
+				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: result.systemURL.path, micWav: result.micURL.path, speakerCount: speakers, personalNotes: jotted, cancel: token)
 				// Apply the audio-retention policy - but only when transcription ran,
 				// so an audio-only recording is never compressed/deleted out from under
 				// the user (the audio is the content in that case).
@@ -129,7 +135,7 @@ final class RecordingController: ObservableObject {
 				let audioExt = Self.finalizeAudio(systemWav: result.systemURL.path, micWav: result.micURL.path, policy: policy)
 				let noteURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
 				let title = noteURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, summary: summary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
+				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, personalNotes: self.personalNotes(at: noteURL), summary: summary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
 				try note.write(to: noteURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: result.duration, model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				let saved = "Saved \(noteURL.lastPathComponent)" + Self.audioStatusSuffix(policy)
@@ -139,7 +145,7 @@ final class RecordingController: ObservableObject {
 				// Keep the recording as a re-generatable note.
 				let noteURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
 				let title = noteURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, summary: "",
+				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, personalNotes: self.personalNotes(at: noteURL), summary: "",
 					transcript: "_Transcription stopped. Open this meeting and click Re-generate to process it._")
 				try? note.write(to: noteURL, atomically: true, encoding: .utf8)
 				self.finish(status: "Stopped - re-generate when ready")
@@ -190,7 +196,7 @@ final class RecordingController: ObservableObject {
 			let estModel = self.settings.modelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
 			self.beginEstimate(audioSeconds: Double(dur), model: estModel)
 			do {
-				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, cancel: token)
+				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, personalNotes: Self.existingPersonalNotes(in: content), cancel: token)
 				// If this run's summary failed (e.g. an overloaded local model timed out),
 				// don't wipe the note's existing summary - keep it rather than overwrite it
 				// with nothing. The transcript is always refreshed.
@@ -212,7 +218,9 @@ final class RecordingController: ObservableObject {
 				// re-generation would otherwise recreate the old filename as a duplicate.
 				let outURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: noteURL)
 				let outTitle = outURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
+				// Your own notes are carried across untouched - a re-generate replaces
+				// what the model wrote, never what you wrote.
+				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
 				try note.write(to: outURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: Double(dur), model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				if let summaryError {
@@ -272,7 +280,7 @@ final class RecordingController: ObservableObject {
 
 	/// Transcribe both tracks (with weighted progress) and summarize. Runs on a
 	/// background queue; updates `progress`/`status` on the main queue.
-	private func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
+	private func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, personalNotes: String = "", cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
 		let lang = settings.language.isEmpty ? "auto" : settings.language
 		let model = (settings.modelPath(for: lang) as NSString).expandingTildeInPath
 		let hint = settings.transcriptionPrompt
@@ -322,7 +330,7 @@ final class RecordingController: ObservableObject {
 			DispatchQueue.main.async { self.status = "Summarizing…"; self.progress = 0.92 }
 			let prompt = settings.currentPrompt().replacingOccurrences(of: "{{language}}", with: Self.languageName(lang))
 			do {
-				summary = try Summarizer.summarize(transcript: transcript, prompt: prompt, engine: engine)
+				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, prompt: prompt, engine: engine)
 				if summary.isEmpty { summaryError = "the model returned an empty summary" }
 				// Only claim a model when it actually produced a summary - an empty or
 				// failed run must not label the note with a model that wrote nothing.
@@ -348,9 +356,103 @@ final class RecordingController: ObservableObject {
 		for marker in ["\n## Transcript", "\n## Audio"] {
 			if let r = body.range(of: marker) { body = String(body[..<r.lowerBound]); break }
 		}
+		// The user's own notes sit above the summary but aren't part of it - they're
+		// carried separately (see `existingPersonalNotes`) and must not be duplicated
+		// into a kept summary.
+		body = noteWithPersonalNotes(body, "")
 		// Start at the first "## " heading (skips the leading "# Title" line).
 		guard let start = body.range(of: "## ") else { return "" }
 		return String(body[start.lowerBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	// MARK: personal notes
+
+	/// Heading of the note section holding what *you* wrote during the meeting, as
+	/// opposed to what the model wrote. It sits directly under the title, above the
+	/// summary, and is never generated - the app only ever carries it across.
+	static let personalNotesHeading = "## My notes"
+
+	/// The body of the `## My notes` section of an existing note ("" when absent).
+	static func existingPersonalNotes(in content: String) -> String {
+		let lines = content.components(separatedBy: "\n")
+		guard let start = personalNotesIndex(in: lines) else { return "" }
+		var end = start + 1
+		while end < lines.count, !lines[end].hasPrefix("## ") { end += 1 }
+		return lines[(start + 1)..<end].joined(separator: "\n")
+			.trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	/// A copy of `content` whose `## My notes` section holds `notes` - adding the
+	/// section (under the title, above the summary) when it's missing, and removing
+	/// it when `notes` is empty. Everything else in the note is left byte-for-byte
+	/// alone: editing your own notes must never rewrite the generated part, and
+	/// re-generating must never rewrite yours.
+	static func noteWithPersonalNotes(_ content: String, _ notes: String) -> String {
+		let body = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+		let block = body.isEmpty ? [] : [personalNotesHeading, ""] + body.components(separatedBy: "\n") + [""]
+		var lines = content.components(separatedBy: "\n")
+
+		if let start = personalNotesIndex(in: lines) {
+			var end = start + 1
+			while end < lines.count, !lines[end].hasPrefix("## ") { end += 1 }
+			lines.replaceSubrange(start..<end, with: block)
+			return lines.joined(separator: "\n")
+		}
+		guard !block.isEmpty else { return content }
+
+		// No section yet: right below the "# Title" (and the blank line under it),
+		// falling back to just above the first "## " section, then to the end.
+		if let h1 = lines.firstIndex(where: { $0.hasPrefix("# ") }) {
+			var at = h1 + 1
+			while at < lines.count, lines[at].trimmingCharacters(in: .whitespaces).isEmpty { at += 1 }
+			lines.insert(contentsOf: block, at: at)
+		} else if let firstSection = lines.firstIndex(where: { $0.hasPrefix("## ") }) {
+			lines.insert(contentsOf: block, at: firstSection)
+		} else {
+			while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+			if !lines.isEmpty { lines.append("") }
+			lines.append(contentsOf: block)
+		}
+		return lines.joined(separator: "\n")
+	}
+
+	/// Index of the `## My notes` heading line, matched as a whole line so a
+	/// summary heading that merely starts the same way isn't mistaken for it.
+	private static func personalNotesIndex(in lines: [String]) -> Int? {
+		lines.firstIndex { $0.trimmingCharacters(in: .whitespaces) == personalNotesHeading }
+	}
+
+	/// Append a timestamped personal note to the meeting being recorded. Written
+	/// straight into the note file (not buffered in memory), so a crash or a forced
+	/// quit mid-meeting can't lose what you jotted.
+	func addPersonalNote(_ text: String) {
+		let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !line.isEmpty, isRecording, let dir = settings.meetingsDirURL else { return }
+		let audioBase = "recordings/Meeting \(stamp)"
+		let url = currentNoteURL(audioBase: audioBase, in: dir,
+			fallback: dir.appendingPathComponent("Meeting \(stamp).md"))
+		Self.appendPersonalNote(line, to: url, at: Date().timeIntervalSince(recordStart ?? Date()))
+		personalNoteCount += 1
+		store.reload(folder: dir)
+	}
+
+	/// Append `- [m:ss] text` to a note's `## My notes`, keeping what's already
+	/// there (in the note or added from Obsidian) and leaving the rest untouched.
+	/// Internal rather than private so the tests can drive it without a live
+	/// recording.
+	static func appendPersonalNote(_ text: String, to url: URL, at seconds: TimeInterval) {
+		let content = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+		let existing = existingPersonalNotes(in: content)
+		let entry = "- [\(Transcriber.timestamp(seconds))] \(text)"
+		let merged = existing.isEmpty ? entry : existing + "\n" + entry
+		try? noteWithPersonalNotes(content, merged).write(to: url, atomically: true, encoding: .utf8)
+	}
+
+	/// The `## My notes` currently on disk for a meeting - re-read at write time
+	/// rather than captured up front, so notes added (in the app or in Obsidian)
+	/// while a minutes-long run is going aren't overwritten by the finished note.
+	private func personalNotes(at url: URL) -> String {
+		Self.existingPersonalNotes(in: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
 	}
 
 	/// Friendly whisper-model name from its file path, for the note's `model:`
@@ -398,7 +500,7 @@ final class RecordingController: ObservableObject {
 	/// the audio was deleted after transcription.
 	/// Internal rather than private so the tests can pin the note format (it has to
 	/// stay byte-compatible with the Windows app - see NOTE-FORMAT.md).
-	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
+	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
 		let audioName = (audioBase as NSString).lastPathComponent
 		var s = "---\ntype: meeting\ntags: [meeting]\ndate: \(date)\naudio: \(audioBase)\n"
 		if durationSeconds > 0 { s += "duration: \(durationSeconds)\n" }
@@ -412,6 +514,10 @@ final class RecordingController: ObservableObject {
 		if !summaryModel.isEmpty { s += "summary_model: \(summaryModel)\n" }
 		s += "app_version: \(appVersion)\n"
 		s += "---\n\n# \(title)\n\n"
+		// Your own notes come first: they're what you wrote, and they stay above the
+		// model's summary so re-generating never buries them.
+		let mine = personalNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !mine.isEmpty { s += "\(personalNotesHeading)\n\n" + mine + "\n\n" }
 		if !summary.isEmpty { s += summary + "\n\n" }
 		s += "## Transcript\n\n" + (transcript.isEmpty ? "_(no speech detected)_" : transcript) + "\n"
 		// Embed the audio so Obsidian shows inline players. The app hides this

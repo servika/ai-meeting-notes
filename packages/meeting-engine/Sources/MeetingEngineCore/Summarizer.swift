@@ -47,10 +47,14 @@ public enum Summarizer {
 	/// Per-chunk size in the map phase (~18k tokens - comfortably fits 32k models).
 	static let chunkChars = 60_000
 
-	public static func summarize(transcript: String, prompt: String, engine: SummaryEngine) throws -> String {
+	/// `notes` are the user's own notes jotted during the meeting (never spoken, so
+	/// they're not in the transcript). They ride along on the *final* prompt - in
+	/// map-reduce they're attached to the reduce step rather than to one chunk, so
+	/// they always reach the model that writes the summary.
+	public static func summarize(transcript: String, notes: String = "", prompt: String, engine: SummaryEngine) throws -> String {
 		// Short/medium meetings: one pass (fast).
 		if transcript.count <= mapReduceThresholdChars {
-			return try run(fill(prompt, with: transcript), engine: engine, keepAlive: 0)
+			return try run(fill(prompt, with: withNotes(transcript, notes)), engine: engine, keepAlive: 0)
 		}
 
 		// Long meetings: map-reduce. Summarize each chunk into partial notes (model
@@ -63,7 +67,24 @@ public enum Summarizer {
 			if !mapped.isEmpty { partials.append("## Part \(i + 1) of \(chunks.count)\n\(mapped)") }
 		}
 		let combined = partials.joined(separator: "\n\n")
-		return try run(fill(prompt, with: combined), engine: engine, keepAlive: 0)
+		return try run(fill(prompt, with: withNotes(combined, notes)), engine: engine, keepAlive: 0)
+	}
+
+	/// Append the user's own in-meeting notes to the text handed to the model, told
+	/// apart from the transcript so the model treats them as emphasis rather than
+	/// as something someone said.
+	/// Internal rather than private so the tests can exercise it directly.
+	static func withNotes(_ text: String, _ notes: String) -> String {
+		let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !n.isEmpty else { return text }
+		return """
+		\(text)
+
+		---
+		The person recording also jotted these personal notes during the meeting. They were not said out loud, so they are not in the transcript above - treat them as what mattered most to that person, and make sure the summary and action items reflect them:
+
+		\(n)
+		"""
 	}
 
 	/// Substitute the transcript/notes into a prompt (or append if no placeholder).

@@ -142,6 +142,96 @@ final class FrontmatterValueTests: XCTestCase {
 	}
 }
 
+/// The `## My notes` section is the one part of the note the app never writes for
+/// you - it's carried across every re-generate untouched, so these tests pin both
+/// where it lives and that editing it leaves the rest of the note alone.
+final class PersonalNotesTests: XCTestCase {
+
+	private func note(personal: String, summary: String = "## Short summary\nWe shipped it.") -> String {
+		RecordingController.buildNote(
+			title: "T", date: "D", audioBase: "recordings/T",
+			durationSeconds: 60, speakerCount: 0, personalNotes: personal,
+			summary: summary, transcript: "[0:00] **You:** hi")
+	}
+
+	func testPersonalNotesSitUnderTheTitleAboveTheSummary() {
+		let note = self.note(personal: "- [1:20] ask about the budget")
+		XCTAssertTrue(note.contains("""
+		# T
+
+		## My notes
+
+		- [1:20] ask about the budget
+
+		## Short summary
+		"""), note)
+	}
+
+	func testANoteWithoutPersonalNotesHasNoSuchSection() {
+		XCTAssertFalse(note(personal: "").contains("## My notes"))
+		XCTAssertFalse(note(personal: "   \n  ").contains("## My notes"))
+	}
+
+	func testTheSectionRoundTripsThroughTheReader() {
+		let mine = "- [0:10] first\n- [2:05] second"
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: note(personal: mine)), mine)
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: note(personal: "")), "")
+	}
+
+	func testReadingIgnoresAHeadingThatMerelyStartsTheSameWay() {
+		let content = "# T\n\n## My notes on the budget\nModel prose.\n\n## Transcript\n\nx\n"
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: content), "")
+	}
+
+	func testEditingTheNotesLeavesTheGeneratedPartByteForByte() {
+		let before = note(personal: "- [0:10] old")
+		let after = RecordingController.noteWithPersonalNotes(before, "- [0:10] old\n- [3:00] new")
+
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: after), "- [0:10] old\n- [3:00] new")
+		XCTAssertEqual(after, note(personal: "- [0:10] old\n- [3:00] new"),
+			"editing your notes must not reshape the rest of the note")
+	}
+
+	func testNotesAreAddedToANoteThatHasNoneYet() {
+		let added = RecordingController.noteWithPersonalNotes(note(personal: ""), "- [0:30] jotted later")
+		XCTAssertEqual(added, note(personal: "- [0:30] jotted later"))
+	}
+
+	func testEmptyNotesRemoveTheSectionEntirely() {
+		let cleared = RecordingController.noteWithPersonalNotes(note(personal: "- [0:30] x"), "  \n ")
+		XCTAssertEqual(cleared, note(personal: ""))
+	}
+
+	func testNotesGoAboveTheSummaryEvenWhenTheNoteHasNoTitleHeading() {
+		let content = "## Short summary\nBody.\n\n## Transcript\n\nx\n"
+		XCTAssertEqual(RecordingController.noteWithPersonalNotes(content, "mine"),
+			"## My notes\n\nmine\n\n## Short summary\nBody.\n\n## Transcript\n\nx\n")
+	}
+
+	/// What the record panel does mid-meeting: stamp the line with the meeting
+	/// clock and write it straight through to the note on disk.
+	func testJottingDuringARecordingAppendsStampedLinesToTheNoteOnDisk() throws {
+		let url = URL(fileURLWithPath: NSTemporaryDirectory())
+			.appendingPathComponent("jot-\(UUID().uuidString).md")
+		defer { try? FileManager.default.removeItem(at: url) }
+		try note(personal: "", summary: "").write(to: url, atomically: true, encoding: .utf8)
+
+		RecordingController.appendPersonalNote("ask about the budget", to: url, at: 74)
+		RecordingController.appendPersonalNote("follow up with Dana", to: url, at: 3_723)
+
+		let written = try String(contentsOf: url, encoding: .utf8)
+		XCTAssertEqual(RecordingController.existingPersonalNotes(in: written),
+			"- [1:14] ask about the budget\n- [1:02:03] follow up with Dana")
+		XCTAssertTrue(written.contains("## Transcript"), "the rest of the note must survive")
+	}
+
+	func testASummaryKeptAfterAFailedReSummaryDoesNotSwallowYourNotes() {
+		let block = RecordingController.existingSummaryBlock(in: note(personal: "- [0:10] mine"))
+		XCTAssertEqual(block, "## Short summary\nWe shipped it.")
+		XCTAssertFalse(block.contains("mine"))
+	}
+}
+
 final class ExistingSummaryBlockTests: XCTestCase {
 
 	private func note(summary: String) -> String {

@@ -37,6 +37,10 @@ app_version: 0.1.0
 
 # Meeting 2026-06-24 09-30-00
 
+## My notes
+
+- [12:04] ask about the budget
+
 ## Short summary
 …
 
@@ -87,6 +91,14 @@ identically so notes stay byte-comparable.
 ## Body conventions
 
 - **`# <title>`** - the note title (same as the file name).
+- **`## My notes`** (optional) - *your* notes, not the app's: what you typed
+  during the recording (each line stamped `- [m:ss] …`, the same clock the
+  transcript uses) plus anything you edited in afterwards. It sits directly under
+  the title, above the summary. **Nothing generated ever overwrites it** - a
+  re-generate carries the section across verbatim, and the app writes it only when
+  you add or edit a note. It's also handed to the summary model as your own
+  emphasis, so the summary and action items reflect what you flagged. Absent when
+  you haven't written any.
 - **Summary block** (optional) - the AI summary sections, present only when
   summarization ran. The exact subheadings come from the summary prompt; the
   default is *Short summary / Summary / Topics discussed / Action items*.

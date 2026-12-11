@@ -13,6 +13,8 @@ struct MeetingDetail: View {
 	let onCompress: () -> Void
 	let onDelete: () -> Void
 	let onCancel: () -> Void
+	/// Persist the meeting's `## My notes` section (the user's own notes).
+	let onSaveNotes: (String) -> Void
 	@EnvironmentObject var settings: AppSettings
 	@Environment(\.openWindow) private var openWindow
 
@@ -30,6 +32,10 @@ struct MeetingDetail: View {
 	@State private var tab = 0
 	/// Per-meeting remote-speaker count (experimental); seeded from the note.
 	@State private var speakerCount = 0
+	/// The `## My notes` section being edited, and what's currently on disk - the
+	/// two differ exactly while there are unsaved edits.
+	@State private var notesDraft = ""
+	@State private var savedNotes = ""
 	@StateObject private var player = MeetingAudioPlayer()
 
 	/// The meeting's playable tracks (mic + system), preferring the uncompressed
@@ -66,7 +72,8 @@ struct MeetingDetail: View {
 						copied = true
 						DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
 					} label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
-						.help(tab == 0 ? "Copy summary" : tab == 1 ? "Copy transcript" : "Copy full note as Markdown")
+						.help(tab == 0 ? "Copy summary" : tab == 1 ? "Copy transcript"
+							: tab == 2 ? "Copy your notes" : "Copy full note as Markdown")
 					Button { onRename(titleField) } label: { Image(systemName: "pencil") }
 						.help("Rename")
 						.disabled(titleField.trimmingCharacters(in: .whitespaces).isEmpty || titleField == meeting.title)
@@ -177,6 +184,10 @@ struct MeetingDetail: View {
 				.tabItem { Label("Transcript", systemImage: "waveform") }
 				.tag(1)
 
+				notesEditor
+					.tabItem { Label("My notes", systemImage: "square.and.pencil") }
+					.tag(2)
+
 				ScrollView {
 					Text(content)
 						.font(.system(.body, design: .monospaced))
@@ -184,17 +195,22 @@ struct MeetingDetail: View {
 						.frame(maxWidth: .infinity, alignment: .leading).padding(20)
 				}
 				.tabItem { Label("Markdown", systemImage: "curlybraces") }
-				.tag(2)
+				.tag(3)
 			}
 			.padding(8)
 		}
+		.onChange(of: content) {
+			// Keep the editor in step with the file (a note added from the record
+			// panel, a re-generate) - but never overwrite edits you haven't saved.
+			if notesDraft.trimmingCharacters(in: .whitespacesAndNewlines) == savedNotes { seedNotes() }
+		}
 		.onAppear {
-			titleField = meeting.title; speakerCount = meeting.speakerCount
+			titleField = meeting.title; speakerCount = meeting.speakerCount; seedNotes()
 			let urls = audioURLs
 			Task { await player.load(urls: urls) }
 		}
 		.onChange(of: meeting.id) {
-			titleField = meeting.title; speakerCount = meeting.speakerCount
+			titleField = meeting.title; speakerCount = meeting.speakerCount; seedNotes()
 			let urls = audioURLs
 			Task { await player.load(urls: urls) }
 		}
@@ -208,11 +224,58 @@ struct MeetingDetail: View {
 		.onDisappear { player.teardown() }
 	}
 
-	/// Markdown to copy for the active tab: summary, transcript, or the full note.
+	/// Your own notes for this meeting: free-form Markdown, saved into the note's
+	/// `## My notes` section. Nothing here is ever rewritten by a re-generate, so
+	/// it's safe to keep the things the transcript can't know.
+	@ViewBuilder private var notesEditor: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			Text("Your own notes. Kept above the summary in the note, and never overwritten when the meeting is re-generated - the next summary takes them into account.")
+				.font(.caption).foregroundStyle(.secondary)
+			TextEditor(text: $notesDraft)
+				.font(.body)
+				.scrollContentBackground(.hidden)
+				.padding(8)
+				.background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.07)))
+				.frame(minHeight: 160)
+			HStack(spacing: 10) {
+				Button("Save notes") { saveNotes() }
+					.buttonStyle(.borderedProminent)
+					.disabled(!notesChanged)
+				if notesChanged {
+					Text("Unsaved changes").font(.caption).foregroundStyle(.secondary)
+				} else if !savedNotes.isEmpty {
+					Label("Saved in the note", systemImage: "checkmark")
+						.font(.caption).foregroundStyle(.secondary)
+				}
+			}
+		}
+		.padding(20)
+	}
+
+	private var notesChanged: Bool {
+		notesDraft.trimmingCharacters(in: .whitespacesAndNewlines) != savedNotes
+	}
+
+	/// Re-read the meeting's own notes from the note on disk.
+	private func seedNotes() {
+		savedNotes = RecordingController.existingPersonalNotes(in: content)
+		notesDraft = savedNotes
+	}
+
+	private func saveNotes() {
+		let trimmed = notesDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+		onSaveNotes(trimmed)
+		savedNotes = trimmed
+		notesDraft = trimmed
+	}
+
+	/// Markdown to copy for the active tab: summary, transcript, your notes, or
+	/// the full note.
 	private func copyText(for tab: Int) -> String {
 		switch tab {
 		case 0: return Self.summaryMarkdown(content)
 		case 1: return Self.transcriptMarkdown(content)
+		case 2: return savedNotes
 		default: return content
 		}
 	}
@@ -228,6 +291,9 @@ struct MeetingDetail: View {
 	private static func summaryMarkdown(_ content: String) -> String {
 		var s = stripFrontmatter(content)
 		if let r = s.range(of: "\n## Transcript") { s = String(s[..<r.lowerBound]) }
+		// Your own notes have their own tab (and their own Copy) - copying "the
+		// summary" should hand over the model's part of the note, not yours.
+		s = RecordingController.noteWithPersonalNotes(s, "")
 		return s.trimmingCharacters(in: .whitespacesAndNewlines)
 	}
 

@@ -14,7 +14,9 @@ struct NoteView: View {
 			if sec.title.lowercased() == "audio" { return false }
 			switch only {
 			case .all: return true
-			case .summary: return sec.title.lowercased() != "transcript"
+			// "My notes" is yours to edit, so it has its own (editable) tab rather
+			// than being rendered read-only alongside the model's summary.
+			case .summary: return sec.title.lowercased() != "transcript" && sec.title.lowercased() != "my notes"
 			case .transcript: return sec.title.lowercased() == "transcript"
 			}
 		}
@@ -49,6 +51,7 @@ struct NoteView: View {
 		case "summary": return "text.alignleft"
 		case "topics discussed", "topics", "discussion": return "bubble.left.and.bubble.right"
 		case "action items": return "checklist"
+		case "my notes": return "square.and.pencil"
 		case "transcript": return "waveform"
 		default: return "doc.text"
 		}

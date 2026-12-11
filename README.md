@@ -39,7 +39,8 @@ the notes are just Markdown.
 
 Zero-setup capture of system audio + your mic via Core Audio process taps (**no
 virtual audio device**), automatic language detection, "You vs. Them" diarization,
-AI summaries, and a built-in meetings library.
+AI summaries, personal notes you can jot mid-meeting, and a built-in meetings
+library.
 
 **[Download the latest `.dmg`](https://servika.github.io/ai-meeting-notes/)** -
 signed & notarized, opens with no Gatekeeper warning. Details:

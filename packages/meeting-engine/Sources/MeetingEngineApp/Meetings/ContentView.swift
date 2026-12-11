@@ -60,7 +60,8 @@ struct ContentView: View {
 					onRegenerate: { count in controller.regenerate(meeting, speakerCount: count) },
 					onCompress: { controller.compressAudio(meeting) },
 					onDelete: { store.delete(meeting); selection = nil },
-					onCancel: { controller.cancelProcessing() })
+					onCancel: { controller.cancelProcessing() },
+					onSaveNotes: { notes in store.savePersonalNotes(notes, for: meeting) })
 			} else if settings.meetingsDirURL == nil {
 				// First run: guide the user to set up before anything else.
 				ContentUnavailableView {

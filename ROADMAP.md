@@ -91,6 +91,17 @@ the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLA
   reputation but needs a hardware token / cloud HSM) signed with `signtool` -
   would require swapping the signing steps in the workflow.
 
+- **Port personal notes (`## My notes`).** The macOS app (0.40.0) writes a
+  `## My notes` section under the title - timestamped lines you jot while
+  recording, plus free-form edits - and carries it across every re-generate.
+  `NoteFormat.cs` doesn't know about it yet, so a note edited on macOS and
+  re-generated on Windows would **lose that section**. Port, in order:
+  1. read/preserve the section on re-generate (the data-loss half - do this first,
+     even without any UI);
+  2. write it in `BuildNote` (byte-identical to macOS - see NOTE-FORMAT.md);
+  3. pass it to the summarizer alongside the transcript;
+  4. the WPF UI: a note field while recording, and an editable tab afterwards.
+
 ## UX polish
 
 - **macOS: add a start handle to the Trim window (match Windows).** The Windows app

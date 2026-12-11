@@ -14,6 +14,23 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.40.0] - 2026-08-21
+
+#### Added
+- **Personal notes during a meeting.** A field under the Record button takes a
+  line at a time while you're recording; each one is stamped with the meeting
+  clock (`- [12:04] ask about the budget`) and written straight into the note's
+  new `## My notes` section, so nothing is lost if the app or the Mac goes down
+  mid-meeting. The menu bar gets **Add a Note…** while recording, which brings the
+  window up with the cursor already in the field. Afterwards, a **My notes** tab
+  on the meeting makes the same section editable.
+  Your notes live under the title, above the summary, and are **never** rewritten
+  by the app: re-generating a meeting replaces what the model wrote and carries
+  your section across untouched. They're also handed to the summary model as your
+  own emphasis (they were never spoken, so they aren't in the transcript), so the
+  summary and action items reflect what you flagged. See
+  [NOTE-FORMAT.md](NOTE-FORMAT.md).
+
 ### [0.39.2] - 2026-09-01
 
 #### Fixed

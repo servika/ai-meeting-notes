@@ -70,6 +70,16 @@ final class MeetingStore: ObservableObject {
 		return content
 	}
 
+	/// Write the user's own notes into a meeting's `## My notes` section, leaving
+	/// the rest of the note (frontmatter, summary, transcript, audio) untouched.
+	func savePersonalNotes(_ notes: String, for meeting: Meeting) {
+		guard let content = try? String(contentsOf: meeting.url, encoding: .utf8) else { return }
+		let updated = RecordingController.noteWithPersonalNotes(content, notes)
+		guard updated != content else { return }
+		try? updated.write(to: meeting.url, atomically: true, encoding: .utf8)
+		reload(folder: meeting.url.deletingLastPathComponent())
+	}
+
 	/// Rename a meeting note's file. Audio stays linked via the note's frontmatter.
 	/// Returns the renamed Meeting (for reselection), or nil on no-op/failure.
 	@discardableResult

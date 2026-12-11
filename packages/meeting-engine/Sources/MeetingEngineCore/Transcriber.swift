@@ -225,8 +225,9 @@ public enum Transcriber {
 	}
 
 	/// Format a time offset (seconds from the start) as `m:ss`, or `h:mm:ss` past
-	/// an hour.
-	private static func timestamp(_ seconds: Double) -> String {
+	/// an hour. Public so personal notes jotted during a recording get stamped the
+	/// same way transcript lines are.
+	public static func timestamp(_ seconds: Double) -> String {
 		let s = max(0, Int(seconds.rounded()))
 		let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
 		return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
