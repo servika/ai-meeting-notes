@@ -17,14 +17,19 @@ final class ModelDownloader: NSObject, ObservableObject, URLSessionDownloadDeleg
 	private var onDone: ((URL?) -> Void)?
 
 	func download(model: String, completion: @escaping (URL?) -> Void) {
-		guard !isDownloading else { return }
-		let dir = ("~/models" as NSString).expandingTildeInPath
-		try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
 		let fileName = "ggml-\(model).bin"
-		let dest = URL(fileURLWithPath: dir).appendingPathComponent(fileName)
 		guard let url = URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(fileName)") else {
 			completion(nil); return
 		}
+		download(url: url, fileName: fileName, completion: completion)
+	}
+
+	/// Download any model file into ~/models (e.g. the Parakeet model).
+	func download(url: URL, fileName: String, completion: @escaping (URL?) -> Void) {
+		guard !isDownloading else { return }
+		let dir = ("~/models" as NSString).expandingTildeInPath
+		try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+		let dest = URL(fileURLWithPath: dir).appendingPathComponent(fileName)
 		destURL = dest
 		onDone = completion
 		isDownloading = true

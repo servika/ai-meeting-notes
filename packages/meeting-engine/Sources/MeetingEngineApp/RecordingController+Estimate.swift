@@ -16,6 +16,7 @@ extension RecordingController {
 		let stored = UserDefaults.standard.double(forKey: rateKey(model))
 		if stored > 0 { return stored }
 		let m = model.lowercased()
+		if m.contains("parakeet") { return 0.05 }
 		if m.contains("large") { return 1.5 }
 		if m.contains("medium") { return 1.0 }
 		if m.contains("small") { return 0.5 }

@@ -30,6 +30,33 @@ This repo ships these apps, versioned independently:
   own emphasis (they were never spoken, so they aren't in the transcript), so the
   summary and action items reflect what you flagged. See
   [NOTE-FORMAT.md](NOTE-FORMAT.md).
+- **Experimental: Parakeet transcription engine.** Settings → General →
+  Experimental features → **Parakeet transcription engine** transcribes with
+  NVIDIA's Parakeet TDT 0.6B v3 instead of whisper. It covers 25 European
+  languages (Ukrainian, Russian and English among them) and is **about 10× faster
+  than whisper large-v3** - a 10-minute track takes ~10-15 s on an M1 Max - with
+  similar quality on plain speech. Known trade-off: English terms inside
+  Ukrainian speech come out in Cyrillic ("PRD" → "піродії"), where large-v3 keeps
+  them in Latin, and the vocabulary hint isn't used. The model (~670 MB) is
+  downloaded from the new **Parakeet engine** section of the Transcription tab;
+  until it's there, or when a meeting is pinned to a language Parakeet doesn't
+  cover, transcription falls back to whisper. Under the hood each track is cut
+  into ≤15 s speech chunks by Silero VAD (Parakeet drops sentences on longer
+  input and has no speech detector), hesitations ("uh", "um", "mm-hmm") and
+  laugh-only chunks are dropped, and the result feeds the same echo removal,
+  You/Them merge and speaker recognition as whisper.
+  **Unsure chunks go to whisper.** Parakeet reads a language it doesn't know as
+  confident-looking nonsense (an English-heavy sentence inside Ukrainian came out
+  as "Factory work, discovery, and the main model device may put them."), so each
+  chunk's token log-probabilities are checked: a chunk read unsurely is re-read by
+  your regular whisper model (all such chunks stitched into one file, so whisper
+  loads once), a short unsure sound is dropped, and if most of a track is unsure
+  whisper transcribes that whole track. On our test meetings that's ~2-10% of
+  chunks, and the note's `model` then reads e.g.
+  `parakeet-tdt-0.6b-v3-q8_0 + large-v3`. The helpers - our own small
+  `parakeet-json` (Parakeet with per-token log-probabilities, `native/parakeet-json`)
+  and `whisper-vad-speech-segments` - are built from whisper.cpp v1.9.5 by the new
+  `scripts/build-parakeet.sh` and bundled; the main `whisper-cli` stays on v1.8.6.
 
 ### [0.39.2] - 2026-09-01
 

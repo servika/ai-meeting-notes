@@ -4,6 +4,7 @@
 
 import XCTest
 @testable import MeetingEngineApp
+import MeetingEngineCore
 
 /// Keys AppSettings owns; cleared between tests so one test can't leak into another.
 private let settingsKeys = [
@@ -11,7 +12,7 @@ private let settingsKeys = [
 	"autoStopForgotten", "autoStopSilenceMinutes", "useCalendarForMeetings", "transcriptionPrompt",
 	"experimentalMode", "featureFlags", "speakerCount", "transcribeMeetings", "summarizeMeetings",
 	"audioRetention", "summaryEngine", "ollamaURL", "ollamaModel", "claudeAPIKey", "claudeModel",
-	"promptOverrides", "modelByLanguage", "recognizeSpeakers", "summaryPrompt",
+	"promptOverrides", "modelByLanguage", "recognizeSpeakers", "summaryPrompt", "parakeetModelPath",
 ]
 
 func clearSettingsDefaults() {
@@ -240,5 +241,46 @@ final class FeatureFlagTests: XCTestCase {
 			XCTAssertEqual(flag.storageKey, "ff.\(flag.rawValue)")
 			XCTAssertEqual(flag.id, flag.rawValue)
 		}
+	}
+}
+final class ParakeetEngineSelectionTests: XCTestCase {
+
+	private var model = ""
+
+	override func setUp() {
+		super.setUp(); clearSettingsDefaults()
+		model = NSTemporaryDirectory() + "pk-model-\(UUID().uuidString).bin"
+		FileManager.default.createFile(atPath: model, contents: Data([0]))
+	}
+	override func tearDown() { try? FileManager.default.removeItem(atPath: model); clearSettingsDefaults(); super.tearDown() }
+
+	private func settings(flag: Bool, experimental: Bool = true) -> AppSettings {
+		let s = AppSettings()
+		s.whisperModelPath = "/models/ggml-large-v3.bin"
+		s.parakeetModelPath = model
+		s.experimentalMode = experimental
+		s.setFlag(.parakeetEngine, flag)
+		return s
+	}
+
+	func testWhisperUnlessTheExperimentIsOn() {
+		XCTAssertEqual(settings(flag: false).transcriptionModelPath(for: "uk"), "/models/ggml-large-v3.bin")
+		XCTAssertEqual(settings(flag: true, experimental: false).transcriptionModelPath(for: "uk"), "/models/ggml-large-v3.bin")
+	}
+
+	func testWhisperWhenTheModelIsMissing() {
+		let s = settings(flag: true)
+		s.parakeetModelPath = "/nonexistent/parakeet.bin"
+		XCTAssertFalse(s.parakeetActive(for: "uk"))
+		XCTAssertEqual(s.transcriptionModelPath(for: "uk"), "/models/ggml-large-v3.bin")
+	}
+
+	func testParakeetForCoveredLanguagesWhisperForOthers() throws {
+		try XCTSkipUnless(ParakeetTranscriber.toolsUnavailableReason() == nil, "Parakeet helpers not installed")
+		let s = settings(flag: true)
+		XCTAssertTrue(s.parakeetActive(for: "auto"))
+		XCTAssertEqual(s.transcriptionModelPath(for: "uk"), model)
+		XCTAssertEqual(s.transcriptionModelPath(for: "ja"), "/models/ggml-large-v3.bin")
+		XCTAssertTrue(s.transcriptionAvailable)
 	}
 }

@@ -80,7 +80,7 @@ app_version: 0.1.0
 | `audio` | yes | Vault-relative stem of the two audio tracks (no extension). |
 | `duration` | if > 0 | Recording length in seconds. |
 | `speakers` | if ≥ 2 | Fixed remote-speaker count (diarization); absent means auto. |
-| `model` | if known | The whisper model file that produced the transcript, so a garbled transcript is traceable to the model used. |
+| `model` | if known | The speech-to-text model that produced the transcript (a whisper model, or `parakeet-tdt-0.6b-v3-q8_0` with the experimental Parakeet engine - `parakeet-tdt-0.6b-v3-q8_0 + large-v3` when whisper re-read the parts Parakeet was unsure of), so a garbled transcript is traceable to the model used. |
 | `summary_model` | if summarized | Engine + model that wrote the summary, as `provider/model` (e.g. `ollama/llama3.1:8b`, `claude/claude-opus-4-8`). Absent when there's no summary. Never contains an API key. On a re-generate whose summary failed, the note keeps the previous summary *and* this value. |
 | `app_version` | yes | App version that produced the note. |
 

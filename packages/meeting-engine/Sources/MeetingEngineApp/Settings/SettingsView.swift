@@ -16,6 +16,7 @@ struct SettingsView: View {
 			Form {
 				TranscribeToggleSection()
 				QuickSetupSection()
+				ParakeetSection()
 				TranscriptionModelSection()
 				SpeakerRecognitionSection()
 				ModelPerLanguageSection()

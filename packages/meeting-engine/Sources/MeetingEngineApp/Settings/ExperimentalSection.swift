@@ -8,6 +8,7 @@ struct ExperimentalSection: View {
 	private func flagUnavailableReason(_ flag: FeatureFlag) -> String? {
 		switch flag {
 		case .speakerRecognition: return Diarizer.unavailableReason()
+		case .parakeetEngine: return ParakeetTranscriber.toolsUnavailableReason()
 		}
 	}
 

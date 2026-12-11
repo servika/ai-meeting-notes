@@ -111,7 +111,7 @@ final class RecordingController: ObservableObject {
 			let result = r.stop()
 			DispatchQueue.main.async { self.systemLevel = 0; self.micLevel = 0 }
 
-			let estModel = self.settings.modelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
+			let estModel = self.settings.transcriptionModelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
 			self.beginEstimate(audioSeconds: result.duration, model: estModel)
 			let audioBase = "recordings/Meeting \(stamp)"
 			// Follow a rename made during recording *or* while this transcription runs,
@@ -193,7 +193,7 @@ final class RecordingController: ObservableObject {
 				self.finish(status: "No saved audio found (it may have been removed after transcription).")
 				return
 			}
-			let estModel = self.settings.modelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
+			let estModel = self.settings.transcriptionModelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
 			self.beginEstimate(audioSeconds: Double(dur), model: estModel)
 			do {
 				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, personalNotes: Self.existingPersonalNotes(in: content), cancel: token)
@@ -282,7 +282,11 @@ final class RecordingController: ObservableObject {
 	/// background queue; updates `progress`/`status` on the main queue.
 	private func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, personalNotes: String = "", cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
 		let lang = settings.language.isEmpty ? "auto" : settings.language
-		let model = (settings.modelPath(for: lang) as NSString).expandingTildeInPath
+		// Experimental Parakeet engine when it's on and can read this language;
+		// whisper otherwise. Both return the same segments, so everything after
+		// (diarization, echo removal, merge) is engine-agnostic.
+		let useParakeet = settings.parakeetActive(for: lang)
+		let model = (settings.transcriptionModelPath(for: lang) as NSString).expandingTildeInPath
 		let hint = settings.transcriptionPrompt
 		let setProgress: (Double) -> Void = { p in DispatchQueue.main.async { self.progress = p } }
 
@@ -292,10 +296,24 @@ final class RecordingController: ObservableObject {
 		if settings.transcribeMeetings {
 			usedModel = Self.modelDisplayName(model)
 			DispatchQueue.main.async { self.status = "Transcribing…"; self.progress = 0.05 }
-			var them = try Transcriber.transcribe(wavPath: systemWav, model: model, language: lang, prompt: hint, speaker: "Them",
-				progress: { setProgress(0.05 + $0 * 0.45) }, cancel: cancel, log: { _ in })
-			let you = try Transcriber.transcribe(wavPath: micWav, model: model, language: lang, prompt: hint, speaker: "You",
-				progress: { setProgress(0.50 + $0 * 0.38) }, cancel: cancel, log: { _ in })
+			// Parakeet hands chunks it reads unsurely (another language, a sound) to
+			// the regular whisper model; the note's `model` then names both.
+			let whisperModel = (settings.modelPath(for: lang) as NSString).expandingTildeInPath
+			var whisperHelped = false
+			func transcribeTrack(_ wav: String, _ speaker: String, _ progress: @escaping (Double) -> Void) throws -> [TranscriptSegment] {
+				guard useParakeet else {
+					return try Transcriber.transcribe(wavPath: wav, model: model, language: lang, prompt: hint, speaker: speaker,
+						progress: progress, cancel: cancel, log: { _ in })
+				}
+				let r = try ParakeetTranscriber.transcribe(wavPath: wav, model: model, speaker: speaker,
+					fallback: .init(model: whisperModel, language: lang, prompt: hint),
+					progress: progress, cancel: cancel, log: { _ in })
+				if r.usedWhisper { whisperHelped = true }
+				return r.segments
+			}
+			var them = try transcribeTrack(systemWav, "Them") { setProgress(0.05 + $0 * 0.45) }
+			let you = try transcribeTrack(micWav, "You") { setProgress(0.50 + $0 * 0.38) }
+			if whisperHelped { usedModel += " + " + Self.modelDisplayName(whisperModel) }
 
 			// Experimental: split the single "Them" into per-speaker labels by running
 			// diarization on the system track and relabeling its segments by overlap.

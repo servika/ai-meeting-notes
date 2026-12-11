@@ -1,4 +1,5 @@
 import Foundation
+import MeetingEngineCore
 
 /// Persisted app settings (UserDefaults-backed).
 final class AppSettings: ObservableObject {
@@ -7,6 +8,8 @@ final class AppSettings: ObservableObject {
 	@Published var vaultPath: String { didSet { d.set(vaultPath, forKey: "vaultPath") } }
 	@Published var meetingsFolder: String { didSet { d.set(meetingsFolder, forKey: "meetingsFolder") } }
 	@Published var whisperModelPath: String { didSet { d.set(whisperModelPath, forKey: "whisperModelPath") } }
+	/// Model file for the experimental Parakeet engine (`FeatureFlag.parakeetEngine`).
+	@Published var parakeetModelPath: String { didSet { d.set(parakeetModelPath, forKey: "parakeetModelPath") } }
 	@Published var language: String { didSet { d.set(language, forKey: "language") } }
 	/// Suggest starting a recording when another app starts using the mic.
 	@Published var suggestOnMeetingDetected: Bool { didSet { d.set(suggestOnMeetingDetected, forKey: "suggestOnMeetingDetected") } }
@@ -55,6 +58,7 @@ final class AppSettings: ObservableObject {
 		vaultPath = d.string(forKey: "vaultPath") ?? ""
 		meetingsFolder = d.string(forKey: "meetingsFolder") ?? "Meetings"
 		whisperModelPath = d.string(forKey: "whisperModelPath") ?? "~/models/ggml-base.bin"
+		parakeetModelPath = d.string(forKey: "parakeetModelPath") ?? "~/models/\(ParakeetTranscriber.defaultModelFileName)"
 		language = d.string(forKey: "language") ?? "auto"
 		suggestOnMeetingDetected = (d.object(forKey: "suggestOnMeetingDetected") as? Bool) ?? true
 		autoStopForgotten = (d.object(forKey: "autoStopForgotten") as? Bool) ?? true
@@ -133,13 +137,28 @@ final class AppSettings: ObservableObject {
 	/// and its flag are on. Convenience alias for the most-used flag.
 	var speakerRecognitionEnabled: Bool { isEnabled(.speakerRecognition) }
 
+	/// Whether this run transcribes with Parakeet: the experiment is on, its
+	/// helpers and model are installed, and the language isn't one it can't read
+	/// (a meeting pinned to e.g. Japanese stays on whisper).
+	func parakeetActive(for language: String) -> Bool {
+		isEnabled(.parakeetEngine)
+			&& ParakeetTranscriber.covers(language)
+			&& ParakeetTranscriber.isAvailable(model: parakeetModelPath)
+	}
+
+	/// The model file transcription will actually use for `language` - Parakeet's
+	/// when that engine is active, otherwise the whisper model (with overrides).
+	func transcriptionModelPath(for language: String) -> String {
+		parakeetActive(for: language) ? parakeetModelPath : modelPath(for: language)
+	}
+
 	// MARK: stage availability
 
 	/// Whether a usable whisper model exists for the current language. When false,
 	/// transcription can't run (the toggle is shown but disabled).
 	var transcriptionAvailable: Bool {
 		let lang = language.isEmpty ? "auto" : language
-		let p = (modelPath(for: lang) as NSString).expandingTildeInPath
+		let p = (transcriptionModelPath(for: lang) as NSString).expandingTildeInPath
 		return !p.isEmpty && FileManager.default.fileExists(atPath: p)
 	}
 

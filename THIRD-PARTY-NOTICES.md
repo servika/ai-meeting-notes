@@ -18,6 +18,7 @@ Claude cloud option for summaries.
 | Runs the Windows app | [.NET](https://github.com/dotnet/runtime) | MIT |
 | Local AI summaries (optional) | [Ollama](https://github.com/ollama/ollama) + the model you choose | MIT (Ollama); model licenses vary |
 | Cloud AI summaries (optional) | [Anthropic Claude API](https://www.anthropic.com) | Anthropic's terms, with your own key |
+| Faster speech-to-text engine (macOS, experimental) | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`parakeet.h`, VAD segmenter) + [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (downloaded on request, GGML conversion from [ggml-org/parakeet-GGUF](https://huggingface.co/ggml-org/parakeet-GGUF)) | MIT (whisper.cpp); CC BY 4.0 (model) |
 | Recognizes different speakers (macOS, experimental) | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) + speaker models | Apache-2.0 / MIT |
 
 All of these are permissively licensed, so they ship inside the app with their

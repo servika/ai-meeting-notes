@@ -134,6 +134,125 @@ the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLA
   3. **Auto-detect** - infer the category from the calendar event title (once
      calendar integration lands) or via an LLM classification. Defer.
 
+## Transcription engine & setup
+
+Both items below come from reading [Yogurt](https://github.com/frigadehq/yogurt)'s
+source (MIT; Electron app, same no-bot two-track idea as ours).
+
+- **Parakeet TDT 0.6B v3 as a second ASR engine.**
+  NVIDIA's model (CC-BY-4.0 - attribution in THIRD-PARTY-NOTICES), 25 European
+  languages **including Ukrainian, Russian and English**; much faster than
+  whisper large-v3 and, per Yogurt, more accurate on those languages.
+  **It's already in whisper.cpp:** since v1.9.x the tree has `parakeet.h` and
+  ships `parakeet-cli` / `parakeet-quantize` (the Homebrew whisper-cpp 1.9.5 on
+  this Mac has them). Weights: `ggml-org/parakeet-GGUF` →
+  `ggml-parakeet-tdt-0.6b-v3-q8_0.bin` (~0.65 GB). We pin **v1.8.6** in
+  `scripts/build-whisper.sh`, so step one is a bump to 1.9.5 and building the
+  `parakeet-cli` target next to `whisper-cli`.
+  How Yogurt runs it (`app/native/parakeet-server/server.cpp`,
+  `app/src/main/asr/parakeet.ts`, `transcribe.ts`) - the parts worth copying:
+  - **Never more than ~15 s per pass** - Parakeet drops sentences on long audio.
+    They cut at the quietest 100 ms inside a 2 s window around an even split
+    (`parakeetPasses`), so the last pass is never a sub-second scrap that comes
+    back as "Yeah.". For us: VAD-segment each track (we already bundle Silero),
+    then feed the segments.
+  - **No language detection and no VAD inside Parakeet.** Out-of-coverage
+    languages come back as confident-looking Latin gibberish. So whisper still
+    *detects the language* first (a small whisper is enough), and routing is
+    per track: Parakeet if the language is one of its 25, whisper otherwise
+    (`engineFor`). Our uk/en mix stays inside Parakeet's coverage.
+  - **Gibberish detector:** per chunk (≥5 s, ≥1 s clear speech), mean token
+    log-prob < -0.2 or < 1.5 tokens/s → "Parakeet doesn't know this"; 3 such
+    chunks in a row → that track falls back to whisper (`garbageSignal`,
+    `garbageWatch`).
+  - **Blip filter:** chunks ≤1.5 s with mean log-prob < -0.5 (chimes,
+    notification sounds) go to whisper, whose VAD drops them - otherwise Parakeet
+    invents "Yeah."/"Oh" lines.
+  - Output = SentencePiece tokens with times + log-probs; words are glued at the
+    `▁` marker, lines end on sentence punctuation (`parakeetSegments`). We'd map
+    that to our existing segment type so the You/Them merge, echo dedup and
+    diarization keep working unchanged.
+  - Kill switch: a setting/env var forcing whisper-only.
+  - No prompt support → our **vocabulary hint** won't reach Parakeet's
+    transcript. Yogurt's answer (`vocab.ts`): the word list (user jargon +
+    attendee names + companies derived from their email domains, minus gmail &
+    co.) goes into whisper's prompt *and* into the summary/chat LLM prompt as
+    "these are spelled like this", so the notes come out right even when the
+    transcript doesn't. Worth copying regardless of Parakeet - including the
+    auto-vocabulary from calendar attendees.
+  **Benchmark (2026-12-11, M1 Max 32 GB)** - three 10-min clips from the
+  2026-06-25 meeting in `input/` (English system track; Ukrainian-with-English-
+  jargon mic and system tracks), whisper large-v3 run exactly as the app does
+  (`-l auto --suppress-nst -mc 0 --vad`) vs `parakeet-cli` q8_0 on Silero-VAD
+  chunks ≤15 s (one process for all chunks). No hand-made reference, so quality
+  is a side-by-side read, not WER.
+  - **Speed:** whisper 41-71 s per 10 min; Parakeet **5-7 s** of ASR (incl.
+    model load), ~15 s end-to-end with a naive ffmpeg-per-chunk script. ≈10×
+    faster; a 2.5 h two-track meeting would go from ~30 min to ~3 min.
+  - **English:** on par. Parakeet has better punctuation/casing ("LLM", "Jira")
+    but keeps fillers (uh/um); each engine makes its own word errors.
+  - **Ukrainian:** on par or slightly better in plain speech - proper sentences,
+    +5-10% words captured (whisper dropped some phrases). **But English jargon
+    gets transliterated into Cyrillic** ("PRD" → "піродії", "standalone" →
+    "стинделон", "pain points" → "пен поинтси", "Domain Model" → "домальні
+    моделі"), where whisper writes it in Latin ("Discovery", "PRD",
+    "Markdown"). And an English-heavy sentence inside Ukrainian speech can flip
+    a chunk into English nonsense ("Factory work, discovery, and the main
+    model device may put them.").
+  - **vs large-v3-turbo** (same clips, same flags): turbo took **18-30 s** per
+    10 min (~2.5× faster than large-v3, still 3-4× slower than Parakeet's
+    ASR). Quality-wise turbo is **not better than Parakeet**: it transliterates
+    English jargon into Cyrillic too ("Фактс Реворк Скавері Домейн Модель",
+    "пірді" for PRD), loses punctuation/casing over long stretches (whole
+    passages lowercase, unpunctuated), and skips a few phrases; Parakeet
+    captured the most words on every clip (en 1236 / uk-mic 1265 / uk-sys 806
+    vs turbo 1115 / 1230 / 764 vs large-v3 1112 / 1204 / 753). **large-v3 is the
+    only one of the three that keeps English terms in Latin** in Ukrainian speech.
+  - Verdict: **don't replace large-v3 as the default** for our uk/en IT
+    meetings - the jargon is exactly what notes and search need. **Parakeet is a
+    candidate to replace turbo** in the "faster" tier (`recommendedWhisperModel`
+    gives turbo to 12-24 GB Macs): faster and at least as good here. It's also
+    clearly fast enough for **live transcription** (~0.01× real time). A proper
+    WER needs a hand-corrected 2-3 min reference.
+  **Plan:** (1) ~~benchmark~~ (done, above); (2) ~~add it as an engine choice
+  behind `experimentalMode`~~ (shipped in 0.40.0 - `ParakeetTranscriber`,
+  `FeatureFlag.parakeetEngine`); (3) it's the enabler for live transcription
+  (see below). Follow-ups: ~~the gibberish detector + per-track fallback to
+  whisper~~ (done in 0.40.0: our `parakeet-json` gives per-token log-probs; a
+  chunk with mean < -0.2 (≥2 s) or < 1.5 tok/s (≥5 s) is re-read by whisper,
+  short unsure sounds dropped, >50% unsure → whisper takes the whole track.
+  Calibrated on the 2026-06-25 meeting: Yogurt's English-tuned -0.2 also catches
+  ~5-10% of fine surzhyk/Russian-mixed Ukrainian chunks, which is harmless as
+  they're re-read, not dropped - but a Ukrainian-specific threshold could cut
+  that whisper time); spelling the vocabulary-hint words into the summary prompt
+  so jargon is fixed in the notes; port to Windows.
+
+- **Hardware-aware model choice at setup (replace RAM-only thresholds).**
+  Today `recommendedWhisperModel` / `recommendedOllamaModel`
+  (`Settings/SettingsSupport.swift`) are fixed RAM steps (24/12 GB, 48/24/12
+  GB). Yogurt's picker (`packages/picker/`) is better in two ways worth copying:
+  - **Summary LLM: estimate tokens/s, not just "fits in RAM".** Memory-bandwidth
+    table per chip (M1 68 GB/s, M1 Pro 200, M1 Max 400, M2 100, M3 Pro 150, M4
+    Pro 273, M4 Max 546, …; `bandwidth.ts`). For each model:
+    `tok/s ≈ bandwidth / (fileGB × activeParams/totalParams) × 0.75`, needing
+    `fileGB + KV(0.08 GB per 1k ctx) + 1.5 GB` to fit in the usable pool. On a
+    Mac the pool is **70% of RAM, but always leaving ≥10 GB free above 20 GB**
+    (70% alone gave a 24 GB Mac a 26B model and froze it). Recommend the best
+    model that reaches ≥15 tok/s, also offer "smarter" (≥5 tok/s) and "faster"
+    (1.5× speed) alternatives, and mark the rest as "too slow"/"no memory". MoE
+    models (active params ≪ total) come out right automatically.
+  - **ASR: a 15-second speed check at first run** (`asr/speedCheck.ts`): time
+    each candidate on a bundled clip (warm up on the first 3 s first), compute the
+    real-time factor, keep the first that's fast enough; also checks it actually
+    produced words (some GPUs return nothing). Cached by CPU/GPU key, re-run when
+    the hardware changes. Yogurt skips this on Mac (all Apple Silicon is fast
+    enough for turbo), but for us it would also decide Parakeet vs whisper and
+    large-v3 vs turbo, and feed the existing processing ETA
+    (`RecordingController+Estimate.swift`) with a measured factor instead of a
+    guess.
+  Show it in onboarding / Quick setup: "Your M1 Max (32 GB): transcription
+  large-v3-turbo (~0.1× real time), summary qwen2.5:14b (~25 tok/s)".
+
 ## Capture & product (the "Notion-grade" roadmap)
 
 - **Product shape decided: the desktop app is the product; output is a folder of
@@ -150,6 +269,15 @@ the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLA
   experimental "Recognize speakers" toggle - see Completed). Remaining phases:
   - **Phase 2:** UI to **rename speakers** per meeting (and persist the mapping).
   - **Phase 3:** Auto-name from **calendar attendees** / LLM inference, once those land.
+  - **Idea: speaker names straight from the call app (Accessibility).** Seen in
+    [Yogurt](https://github.com/frigadehq/yogurt) (`app/src/main/callNames/`): with
+    the Accessibility permission it reads the *active speaker* highlighted in the
+    Zoom / Teams / Meet window while recording, timestamps it, and later labels the
+    "Them" lines with real names (falls back to "Them" when unknown). More accurate
+    than calendar/LLM guessing for remote calls, and needs no voice embeddings -
+    but fragile (depends on each app's UI tree, breaks on their redesigns), browser
+    Meet needs per-browser handling, and it's an extra scary permission. Not
+    committed; revisit after Phase 2 (rename UI), which it would feed.
 
   Other follow-ups now that the pipeline exists: ~~let the user pin the speaker
   count~~ (done in 0.25.0 - per-meeting count, since auto-estimate proved
@@ -187,6 +315,34 @@ the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLA
     as the authoritative pass after the meeting ends; the streaming transcript is
     a real-time view that gets overwritten by the final one. Benchmark both on
     the real Ukrainian recordings in `input/` before any of this is committed to.
+
+    **Update (2026-12, from reading Yogurt's code):** two more candidates, and
+    they change the plan.
+    - **Apple `SpeechAnalyzer` / `SpeechTranscriber` (macOS 26+, Apple Silicon)**
+      is what Yogurt uses for live words (`native/yogurt-audio/main.swift`,
+      `LiveSpeech`): one analyzer per track, fed the same 16 kHz buffers as the
+      recorder with `bufferStartTime` on meeting time, `reportingOptions:
+      [.volatileResults]` + `attributeOptions: [.audioTimeRange]` so each word
+      has a time; volatile results are replaced by finals, finals are replaced by
+      the real ASR's lines. Locale model installed once via
+      `AssetInventory.assetInstallationRequest` + `reserve`. Never
+      `SFSpeechRecognizer` (may go to the server). Yogurt measured it *worse* than
+      whisper (25.0% vs 19.5% WER), so it's display-only.
+      **Blocker for us: no Ukrainian (or Russian).** Checked on this Mac (macOS
+      27.2): `SpeechTranscriber.supportedLocales` = en, de, es, fr, it, pt, ja,
+      ko, zh/yue, hi + Indian languages. So it can only be the English-meeting
+      path.
+    - **Parakeet TDT 0.6B v3 in small VAD chunks** (see "Parakeet" under
+      Transcription below). Yogurt's "live" transcript is mostly this: a VAD
+      chunker cuts each track into ≤15 s pieces as they're recorded, each piece
+      goes to a warm `parakeet-server`, lines appear seconds after they're said.
+      Parakeet covers Ukrainian, is MIT-compatible (CC-BY-4.0) and fast enough to
+      keep up with two tracks on any Apple Silicon - this likely beats Moonshine
+      (licence) for us.
+    Revised shape: **Parakeet-in-chunks as the live view for uk/en and the 25
+    European languages, Apple SpeechAnalyzer optionally for the instant
+    "volatile" words in English, whisper large-v3 stays the final pass** (or
+    Parakeet becomes the final pass too, if the benchmark says so).
   - **In-meeting chat.** A side panel over the live transcript buffer - the same
     Ollama/Claude engines and prompt machinery the summary already uses, but with
     the running transcript as context instead of a finished one. Short meetings
@@ -295,6 +451,17 @@ exits after each transcription.)
   release, so users can pin other languages for best transcription quality.
 - **Chat over meetings (RAG).**
   Ask questions across the meeting archive.
+- **Idea (undecided): local MCP server over the notes folder.**
+  A cheaper alternative to in-app RAG: let Claude Desktop / Claude Code / Cursor
+  query the archive themselves ("what did we decide on X last week?"). Yogurt does
+  this (`app/native/yogurt-mcp`, `app/src/main/mcp/`): off by default; read tools
+  (list/search meetings, read note, transcript, calendar context) behind one switch,
+  write tools (rename, file, add notes, start recording) behind a second switch, also
+  off; transport is a Unix socket with `0600` perms (named pipe on Windows), no
+  per-client token. Ours could be even simpler since the output is plain Markdown +
+  frontmatter: a small stdio MCP binary bundled in the app that reads the notes
+  folder. Caveat to show in the UI: the MCP client may send what it reads to its
+  cloud model - this breaks the "nothing leaves the Mac" promise unless the user opts in.
 
 (The **Windows app** moved from Postponed to active - see the "Windows app"
 section above and [WINDOWS-PLAN.md](WINDOWS-PLAN.md). Decided on a Windows-native

@@ -32,6 +32,19 @@ cp vendor/ggml-silero-v5.1.2.bin "$APP/Contents/Resources/ggml-silero-v5.1.2.bin
 cp ../../licenses/THIRD-PARTY-LICENSES.txt "$APP/Contents/Resources/" 2>/dev/null || true
 cp ../../THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/" 2>/dev/null || true
 
+# Experimental Parakeet engine: parakeet-cli + the VAD segmenter, built from a
+# newer whisper.cpp by build-parakeet.sh. Optional - if the build fails, the app
+# ships without them and the "Parakeet transcription engine" flag stays disabled.
+echo "  bundling Parakeet engine helpers..."
+if ./scripts/build-parakeet.sh; then
+	for b in parakeet-json whisper-vad-speech-segments; do
+		cp "vendor/$b" "$APP/Contents/Resources/$b"
+		chmod +x "$APP/Contents/Resources/$b"
+	done
+else
+	echo "  ⚠️  build-parakeet.sh failed - shipping without the Parakeet engine" >&2
+fi
+
 # Experimental speaker recognition: bundle the sherpa-onnx diarization binary +
 # ONNX models if present in vendor/ (see scripts/setup-diarization.sh). Optional
 # - when absent the "Recognize speakers" toggle just stays disabled.
@@ -84,11 +97,18 @@ if [ -n "${DEVELOPER_ID_APP:-}" ]; then
 	codesign --force --options runtime --sign "$DEVELOPER_ID_APP" "$APP/Contents/Resources/whisper-cli"
 	[ -f "$APP/Contents/Resources/sherpa-onnx-offline-speaker-diarization" ] && \
 		codesign --force --options runtime --sign "$DEVELOPER_ID_APP" "$APP/Contents/Resources/sherpa-onnx-offline-speaker-diarization"
+	for b in parakeet-json whisper-vad-speech-segments; do
+		[ -f "$APP/Contents/Resources/$b" ] && \
+			codesign --force --options runtime --sign "$DEVELOPER_ID_APP" "$APP/Contents/Resources/$b"
+	done
 	codesign --force --deep --options runtime \
 		--entitlements scripts/app.entitlements \
 		--sign "$DEVELOPER_ID_APP" "$APP"
 else
 	codesign --force --sign - "$APP/Contents/Resources/whisper-cli"
+	for b in parakeet-json whisper-vad-speech-segments; do
+		[ -f "$APP/Contents/Resources/$b" ] && codesign --force --sign - "$APP/Contents/Resources/$b"
+	done
 	codesign --force --deep --sign - --identifier com.servika.meeting-engine "$APP"
 fi
 codesign --verify --verbose "$APP" 2>&1 | sed 's/^/  /'
