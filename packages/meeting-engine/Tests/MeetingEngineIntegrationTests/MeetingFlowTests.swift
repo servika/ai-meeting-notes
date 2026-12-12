@@ -164,6 +164,22 @@ final class MeetingFlowTests: XCTestCase {
 		XCTAssertTrue(stub.requests[0].contains("Quarterly numbers look fine."), stub.requests[0])
 	}
 
+	func testTheVocabularyHintReachesTheSummaryEngine() throws {
+		settings.transcriptionPrompt = "Keystone, Acme, PRD"
+		useWhisper(try StubWhisper.emitting(in: vault,
+			system: [(0, 2, "We shipped the key stone release.")], mic: []))
+		let stub = try StubSummaryServer.returning("## Short summary\nDone.", in: vault)
+		useSummaryEngine(stub)
+
+		runToCompletion { controller.regenerate(meeting()) }
+
+		XCTAssertEqual(stub.requests.count, 1)
+		XCTAssertTrue(stub.requests[0].contains("Keystone, Acme, PRD"),
+			"the summary model must get the correct spellings: \(stub.requests[0])")
+		// Transcribed with whisper, not Parakeet: no transliteration note.
+		XCTAssertFalse(stub.requests[0].contains("Cyrillic"), stub.requests[0])
+	}
+
 	// MARK: your own notes
 
 	func testYourOwnNotesSurviveAReGenerateAndReachTheSummaryEngine() throws {
@@ -346,6 +362,31 @@ final class MeetingFlowTests: XCTestCase {
 		let note = try noteContent()
 		XCTAssertEqual(RecordingController.frontmatterValue("duration", in: note), "2")
 		XCTAssertTrue(note.contains("Kept part."), note)
+	}
+
+	func testTrimmingBothEndsKeepsTheMiddleAndSetsItsDuration() throws {
+		try TestAudio.writeWAV(at: systemWav, seconds: 5)
+		try TestAudio.writeWAV(at: micWav, seconds: 5)
+		try writeNote(duration: 5)
+		useWhisper(try StubWhisper.emitting(in: vault, system: [(0, 1, "The middle.")], mic: []))
+		useSummaryEngine(try StubSummaryServer.returning("## Short summary\nTrimmed.", in: vault))
+
+		runToCompletion { controller.trimAudio(meeting(), startSeconds: 1, endSeconds: 4) }
+
+		XCTAssertEqual(RecordingController.audioDurationSeconds(systemWav: systemWav, micWav: micWav), 3)
+		let note = try noteContent()
+		XCTAssertEqual(RecordingController.frontmatterValue("duration", in: note), "3")
+		XCTAssertTrue(note.contains("The middle."), note)
+	}
+
+	func testATrimLeavingUnderASecondIsRefusedEvenWithAStart() throws {
+		try TestAudio.writeWAV(at: systemWav, seconds: 4)
+		try writeNote(duration: 4)
+
+		controller.trimAudio(meeting(), startSeconds: 2, endSeconds: 2.5)
+
+		XCTAssertFalse(controller.busy)
+		XCTAssertEqual(RecordingController.audioDurationSeconds(systemWav: systemWav, micWav: micWav), 4)
 	}
 
 	func testATrimShorterThanASecondIsRefusedRatherThanDestroyingTheRecording() throws {

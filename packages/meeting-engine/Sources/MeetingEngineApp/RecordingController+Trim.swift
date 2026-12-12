@@ -1,16 +1,18 @@
 import Foundation
 import AVFoundation
 
-/// Trim-end support for RecordingController: cut everything after a chosen point
-/// from a meeting's audio tracks (typically a recording the user forgot to stop),
-/// then re-generate the note from the shortened audio.
+/// Trim support for RecordingController: cut the head and/or the tail off a
+/// meeting's audio tracks (small talk before the meeting began, or a recording
+/// the user forgot to stop), then re-generate the note from the shortened audio.
 extension RecordingController {
 	// MARK: trim
 
-	/// Shorten both tracks to `endSeconds`, fix the note's stored duration, and
-	/// re-transcribe + re-summarize. No-op while another job is running.
-	func trimAudio(_ meeting: Meeting, endSeconds: Double) {
-		guard !busy, !isRecording, endSeconds > 1, let meetingsDir = settings.meetingsDirURL else { return }
+	/// Keep only `startSeconds…endSeconds` of both tracks, fix the note's stored
+	/// duration, and re-transcribe + re-summarize. No-op while another job is
+	/// running, or when less than a second would be left.
+	func trimAudio(_ meeting: Meeting, startSeconds: Double = 0, endSeconds: Double) {
+		let start = max(0, startSeconds)
+		guard !busy, !isRecording, endSeconds - start > 1, let meetingsDir = settings.meetingsDirURL else { return }
 		busy = true
 		progress = 0
 		status = "Trimming audio…"
@@ -37,7 +39,7 @@ extension RecordingController {
 			}
 
 			var allOK = true
-			for path in tracks where !Self.trimTrack(path: path, endSeconds: endSeconds) { allOK = false }
+			for path in tracks where !Self.trimTrack(path: path, startSeconds: start, endSeconds: endSeconds) { allOK = false }
 			guard allOK else {
 				// Each track is replaced atomically, so a failed one is left unchanged.
 				DispatchQueue.main.async {
@@ -48,7 +50,9 @@ extension RecordingController {
 			}
 
 			// Keep the note's duration honest: re-generate trusts the frontmatter.
-			Self.updateFrontmatterDuration(noteURL: meeting.url, seconds: Int(endSeconds.rounded()))
+			// (A cut past the end keeps what's there: the stored duration is then a
+			// little long, and re-generate measures the audio anyway.)
+			Self.updateFrontmatterDuration(noteURL: meeting.url, seconds: Int((endSeconds - start).rounded()))
 			DispatchQueue.main.async {
 				self.busy = false
 				self.regenerate(meeting)
@@ -56,23 +60,27 @@ extension RecordingController {
 		}
 	}
 
-	/// Trim one track file in place to `endSeconds`. Returns false on failure; the
-	/// original file is only replaced after the shortened copy is fully written.
-	static func trimTrack(path: String, endSeconds: Double) -> Bool {
+	/// Trim one track file in place to `startSeconds…endSeconds`. Returns false on
+	/// failure; the original file is only replaced after the shortened copy is
+	/// fully written.
+	static func trimTrack(path: String, startSeconds: Double = 0, endSeconds: Double) -> Bool {
 		(path as NSString).pathExtension.lowercased() == "wav"
-			? trimWAV(path: path, endSeconds: endSeconds)
-			: trimM4A(path: path, endSeconds: endSeconds)
+			? trimWAV(path: path, startSeconds: max(0, startSeconds), endSeconds: endSeconds)
+			: trimM4A(path: path, startSeconds: max(0, startSeconds), endSeconds: endSeconds)
 	}
 
-	private static func trimWAV(path: String, endSeconds: Double) -> Bool {
+	private static func trimWAV(path: String, startSeconds: Double, endSeconds: Double) -> Bool {
 		let url = URL(fileURLWithPath: path)
 		guard let src = try? AVAudioFile(forReading: url) else { return false }
-		let keep = AVAudioFramePosition((endSeconds * src.processingFormat.sampleRate).rounded())
-		guard keep > 0 else { return false }
-		guard keep < src.length else { return true } // cut point past the end - nothing to do
+		let rate = src.processingFormat.sampleRate
+		let first = AVAudioFramePosition((startSeconds * rate).rounded())
+		let end = min(AVAudioFramePosition((endSeconds * rate).rounded()), src.length)
+		guard end > first, first < src.length else { return false }
+		if first == 0 && end >= src.length { return true } // nothing to cut
 		let tmpURL = URL(fileURLWithPath: path + ".trim.tmp.wav")
 		try? FileManager.default.removeItem(at: tmpURL)
-		guard copyFrames(from: src, to: tmpURL, count: keep) else {
+		src.framePosition = first
+		guard copyFrames(from: src, to: tmpURL, count: end - first) else {
 			try? FileManager.default.removeItem(at: tmpURL)
 			return false
 		}
@@ -85,8 +93,8 @@ extension RecordingController {
 		}
 	}
 
-	/// Copy the first `count` frames of `src` into a new file at `tmpURL`, in the
-	/// source's own file format. Scoped so the destination is closed on return.
+	/// Copy `count` frames of `src`, from its current read position, into a new
+	/// file at `tmpURL`, in the source's own file format. Scoped so the destination is closed on return.
 	private static func copyFrames(from src: AVAudioFile, to tmpURL: URL, count: AVAudioFramePosition) -> Bool {
 		guard let dst = try? AVAudioFile(forWriting: tmpURL, settings: src.fileFormat.settings),
 			let buf = AVAudioPCMBuffer(pcmFormat: src.processingFormat, frameCapacity: 1 << 16)
@@ -104,14 +112,19 @@ extension RecordingController {
 		return true
 	}
 
-	private static func trimM4A(path: String, endSeconds: Double) -> Bool {
+	private static func trimM4A(path: String, startSeconds: Double, endSeconds: Double) -> Bool {
 		let url = URL(fileURLWithPath: path)
+		guard endSeconds > startSeconds else { return false }
+		var end = endSeconds
 		if let f = try? AVAudioFile(forReading: url) {
 			let dur = Double(f.length) / f.processingFormat.sampleRate
-			if endSeconds >= dur - 0.05 { return true } // nothing to cut
+			guard startSeconds < dur else { return false }
+			if startSeconds < 0.05 && endSeconds >= dur - 0.05 { return true } // nothing to cut
+			end = min(end, dur)
 		}
 		let tmpURL = URL(fileURLWithPath: (path as NSString).deletingPathExtension + ".trim.tmp.m4a")
-		let range = CMTimeRange(start: .zero, duration: CMTime(seconds: endSeconds, preferredTimescale: 600))
+		let range = CMTimeRange(start: CMTime(seconds: startSeconds, preferredTimescale: 600),
+			end: CMTime(seconds: end, preferredTimescale: 600))
 		// Passthrough keeps the existing AAC data (no lossy re-encode); some assets
 		// refuse it, so fall back to a fresh AAC encode.
 		for preset in [AVAssetExportPresetPassthrough, AVAssetExportPresetAppleM4A] {

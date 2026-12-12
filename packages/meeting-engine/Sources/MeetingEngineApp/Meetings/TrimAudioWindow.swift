@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Separate window for cutting the tail off a meeting's recording - for when the
-/// user forgot to stop recording and the file has unrelated audio at the end.
-/// Listen with the player to find where the meeting really ended, place the cut
-/// point (slider or "Set to playhead"), then trim: both tracks are shortened and
-/// the note is re-transcribed and re-summarized from the shorter audio.
+/// Separate window for cutting the head and/or tail off a meeting's recording -
+/// small talk before the meeting began, or a recording the user forgot to stop.
+/// Listen with the player to find where the meeting really began and ended, place
+/// the start and end points (markers, sliders or "Set to playhead"), then trim:
+/// both tracks are shortened and the note is re-transcribed and re-summarized
+/// from the shorter audio.
 struct TrimAudioWindow: View {
 	let meetingID: String
 	@EnvironmentObject var settings: AppSettings
@@ -19,6 +20,7 @@ struct TrimAudioWindow: View {
 	// `trimAudio` flipped `controller.busy`).
 	@Environment(\.dismissWindow) private var dismissWindow
 	@StateObject private var player = MeetingAudioPlayer()
+	@State private var startTime: Double = 0
 	@State private var cutTime: Double = 0
 	@State private var confirming = false
 	@State private var waveform: [Float] = []
@@ -40,13 +42,26 @@ struct TrimAudioWindow: View {
 		}
 	}
 
-	private var removedSeconds: Double { max(player.duration - cutTime, 0) }
+	private var removedAtEnd: Double { max(player.duration - cutTime, 0) }
+	private var removedAtStart: Double { max(startTime, 0) }
+	private var keptSeconds: Double { max(cutTime - startTime, 0) }
+	/// Anything meaningful to cut (a little margin, so markers at the very edges
+	/// don't offer a no-op trim).
+	private var cutsSomething: Bool { removedAtStart > 0.5 || removedAtEnd > 0.5 }
 
-	/// The cut must land inside the recording (with a little margin so a slider at
-	/// the very end doesn't offer a no-op trim), and nothing else may be running.
+	/// More than a second must remain, something must be cut, and nothing else
+	/// may be running.
 	private var canTrim: Bool {
-		player.ready && cutTime > 1 && removedSeconds > 0.5
+		player.ready && keptSeconds > 1 && cutsSomething
 			&& !controller.busy && !controller.isRecording
+	}
+
+	/// "removes the first 0:42 and the last 3:10" - whichever ends are cut.
+	private var removalSummary: String {
+		var parts: [String] = []
+		if removedAtStart > 0.5 { parts.append("the first \(timeLabel(removedAtStart))") }
+		if removedAtEnd > 0.5 { parts.append("the last \(timeLabel(removedAtEnd))") }
+		return parts.joined(separator: " and ")
 	}
 
 	var body: some View {
@@ -76,7 +91,7 @@ struct TrimAudioWindow: View {
 				Text("Trim “\(meeting.title)”")
 					.font(.title3.weight(.semibold))
 					.lineLimit(1)
-				Text("Cut off everything after the meeting actually ended (e.g. you forgot to stop recording). Both tracks are shortened, then the note is re-transcribed and summarized.")
+				Text("Cut off what came before the meeting really began and after it ended (e.g. you forgot to stop recording). Both tracks are shortened, then the note is re-transcribed and summarized.")
 					.font(.callout).foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
 			}
@@ -86,9 +101,9 @@ struct TrimAudioWindow: View {
 
 			if !waveform.isEmpty {
 				VStack(alignment: .leading, spacing: 4) {
-					TrimWaveformView(levels: waveform, duration: player.duration, cutTime: $cutTime,
+					TrimWaveformView(levels: waveform, duration: player.duration, startTime: $startTime, cutTime: $cutTime,
 						currentTime: player.currentTime, onSeek: { player.seek(to: $0) })
-					Text("Loudness over time - dim bars are quiet, so the meeting likely ended where the sound dies down. The line follows playback; click to listen from a spot, then drag the red marker to place the cut point.")
+					Text("Loudness over time - dim bars are quiet, so the meeting likely ended where the sound dies down. The line follows playback; click to listen from a spot, then drag the green marker to where the meeting starts and the red one to where it ends.")
 						.font(.caption).foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
 				}
@@ -96,19 +111,34 @@ struct TrimAudioWindow: View {
 
 			VStack(alignment: .leading, spacing: 6) {
 				HStack {
-					Text("Cut at \(timeLabel(cutTime))")
+					Text("Start at \(timeLabel(startTime))")
 						.font(.callout.weight(.medium).monospacedDigit())
 					Spacer()
-					Button("Set to playhead") { cutTime = player.currentTime }
+					Button("Set to playhead") { startTime = min(player.currentTime, max(cutTime - TrimWaveformView.minKeptSeconds, 0)) }
 						.controlSize(.small)
 						.disabled(!player.ready)
-						.help("Place the cut point where playback currently is")
+						.help("Start the kept part where playback currently is")
 				}
-				Slider(value: $cutTime, in: 0...max(player.duration, 0.1))
+				Slider(value: Binding(get: { startTime },
+						set: { startTime = min($0, max(cutTime - TrimWaveformView.minKeptSeconds, 0)) }),
+					in: 0...max(player.duration, 0.1))
+					.tint(.green)
+				HStack {
+					Text("End at \(timeLabel(cutTime))")
+						.font(.callout.weight(.medium).monospacedDigit())
+					Spacer()
+					Button("Set to playhead") { cutTime = max(player.currentTime, min(startTime + TrimWaveformView.minKeptSeconds, player.duration)) }
+						.controlSize(.small)
+						.disabled(!player.ready)
+						.help("End the kept part where playback currently is")
+				}
+				Slider(value: Binding(get: { cutTime },
+						set: { cutTime = max($0, min(startTime + TrimWaveformView.minKeptSeconds, player.duration)) }),
+					in: 0...max(player.duration, 0.1))
 					.tint(.red)
-				Text(removedSeconds > 0.5
-					? "Keeps the first \(timeLabel(cutTime)) · removes the last \(timeLabel(removedSeconds))"
-					: "Move the cut point left to choose what to remove.")
+				Text(cutsSomething
+					? "Keeps \(timeLabel(startTime))–\(timeLabel(cutTime)) (\(timeLabel(keptSeconds))) · removes \(removalSummary)"
+					: "Move the green marker right or the red one left to choose what to remove.")
 					.font(.caption).foregroundStyle(.secondary)
 			}
 			.disabled(!player.ready)
@@ -125,15 +155,16 @@ struct TrimAudioWindow: View {
 		}
 		.padding(20)
 		.frame(width: 540)
-		.confirmationDialog("Trim this recording to \(timeLabel(cutTime))?", isPresented: $confirming) {
+		.confirmationDialog("Keep only \(timeLabel(startTime))–\(timeLabel(cutTime)) of this recording?", isPresented: $confirming) {
 			Button("Trim & Re-generate", role: .destructive) {
 				player.teardown()
 				dismissWindow(id: "audio-trim", value: meetingID)
-				controller.trimAudio(meeting, endSeconds: cutTime)
+				controller.trimAudio(meeting, startSeconds: startTime, endSeconds: cutTime)
 			}
 			Button("Cancel", role: .cancel) {}
 		} message: {
-			Text("This permanently removes the last \(timeLabel(removedSeconds)) of audio from both tracks and re-generates the note. This can't be undone.")
+			Text("This permanently removes \(removalSummary) of audio from both tracks and re-generates the note. This can't be undone."
+				+ (removedAtStart > 0.5 ? " Transcript times will count from the new start; the times on your own notes stay as you wrote them." : ""))
 		}
 	}
 

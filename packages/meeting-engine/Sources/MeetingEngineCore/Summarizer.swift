@@ -51,10 +51,19 @@ public enum Summarizer {
 	/// they're not in the transcript). They ride along on the *final* prompt - in
 	/// map-reduce they're attached to the reduce step rather than to one chunk, so
 	/// they always reach the model that writes the summary.
-	public static func summarize(transcript: String, notes: String = "", prompt: String, engine: SummaryEngine) throws -> String {
+	///
+	/// `vocabulary` is the user's vocabulary hint (names, products, jargon). Speech
+	/// recognition still misspells such words - and the Parakeet engine, which
+	/// takes no prompt, never sees them - so the summary model gets them as the
+	/// correct spellings to use. `transliterated` says the transcript may carry
+	/// English terms spelled out in Cyrillic (Parakeet does that), so the model
+	/// writes them back in their original form.
+	public static func summarize(transcript: String, notes: String = "", vocabulary: String = "", transliterated: Bool = false,
+		prompt: String, engine: SummaryEngine) throws -> String {
+		let terms = glossary(vocabulary: vocabulary, transliterated: transliterated)
 		// Short/medium meetings: one pass (fast).
 		if transcript.count <= mapReduceThresholdChars {
-			return try run(fill(prompt, with: withNotes(transcript, notes)), engine: engine, keepAlive: 0)
+			return try run(fill(prompt, with: withGlossary(withNotes(transcript, notes), terms)), engine: engine, keepAlive: 0)
 		}
 
 		// Long meetings: map-reduce. Summarize each chunk into partial notes (model
@@ -62,12 +71,32 @@ public enum Summarizer {
 		let chunks = chunkText(transcript, maxChars: chunkChars)
 		var partials: [String] = []
 		for (i, chunk) in chunks.enumerated() {
-			let mapped = try run(mapPrompt(chunk: chunk, part: i + 1, total: chunks.count),
+			let mapped = try run(withGlossary(mapPrompt(chunk: chunk, part: i + 1, total: chunks.count), terms),
 				engine: engine, keepAlive: 300)
 			if !mapped.isEmpty { partials.append("## Part \(i + 1) of \(chunks.count)\n\(mapped)") }
 		}
 		let combined = partials.joined(separator: "\n\n")
-		return try run(fill(prompt, with: withNotes(combined, notes)), engine: engine, keepAlive: 0)
+		return try run(fill(prompt, with: withGlossary(withNotes(combined, notes), terms)), engine: engine, keepAlive: 0)
+	}
+
+	/// Spelling guidance for the summary model, or "" when there's nothing to say.
+	/// Internal rather than private so the tests can exercise it directly.
+	static func glossary(vocabulary: String, transliterated: Bool) -> String {
+		let v = vocabulary.trimmingCharacters(in: .whitespacesAndNewlines)
+		var lines: [String] = []
+		if !v.isEmpty {
+			lines.append("The transcript comes from speech recognition, which often misspells names and terms (by ear, or in the wrong alphabet). The person recording gave these as the correct spellings - wherever the transcript has something that sounds like one of them, use this spelling in your output:")
+			lines.append(v)
+		}
+		if transliterated {
+			lines.append("English words and abbreviations inside non-English speech may appear spelled out phonetically in Cyrillic (e.g. \"піродії\" for PRD, \"стейкхолдер\" for stakeholder, \"стинделон\" for standalone). Write such terms in their usual original form.")
+		}
+		return lines.joined(separator: "\n\n")
+	}
+
+	/// Append the spelling guidance (if any) after the text handed to the model.
+	static func withGlossary(_ text: String, _ glossary: String) -> String {
+		glossary.isEmpty ? text : "\(text)\n\n---\n\(glossary)"
 	}
 
 	/// Append the user's own in-meeting notes to the text handed to the model, told

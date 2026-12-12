@@ -14,6 +14,26 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.41.0] - 2026-12-11
+
+#### Added
+- **Trim the start of a recording, not just the end.** The Trim window gets a
+  green start marker (drag it on the waveform, use its slider, or **Set to
+  playhead**) next to the red end one, so small talk before the meeting began can
+  be cut as well as a recording you forgot to stop. Both tracks keep only the part
+  between the markers, the note's duration follows, and the meeting is
+  re-transcribed and summarized - so transcript times count from the new start
+  (the times on your own notes stay as you wrote them). Matches the Windows app.
+
+#### Changed
+- **The vocabulary hint now reaches the summary too.** It used to be only a hint
+  for whisper, so a name or term the transcript still misheard stayed misspelled
+  in the notes - and with the experimental Parakeet engine, which takes no hint,
+  it was ignored entirely. The summary model now gets it as the correct spellings
+  to use (in every pass of a long meeting), and for Parakeet transcripts is also
+  told that English terms may appear in Cyrillic ("піродії" for PRD) and should be
+  written in their usual form.
+
 ### [0.40.0] - 2026-08-21
 
 #### Added

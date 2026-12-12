@@ -72,51 +72,58 @@ enum TrimWaveform {
 }
 
 /// Compact loudness strip for the Trim window: one bar per bucket, quiet
-/// stretches dimmed so the spot where the meeting ended stands out, and the part
-/// that would be cut tinted red. A moving playhead ties the diagram to playback:
-/// a plain click seeks the audio there, while the red cut marker is moved by
-/// dragging it.
+/// stretches dimmed so where the meeting began and ended stands out, and the
+/// parts that would be cut tinted red. Two markers - green for the start, red for
+/// the end - are moved by dragging them; a plain click elsewhere seeks playback,
+/// and a moving playhead ties the diagram to it.
 struct TrimWaveformView: View {
 	let levels: [Float]
 	let duration: Double
+	@Binding var startTime: Double
 	@Binding var cutTime: Double
 	/// Current playback position, drawn as the playhead.
 	let currentTime: Double
 	/// Seek playback to a time (seconds), called when the user clicks the diagram.
 	let onSeek: (Double) -> Void
 
-	/// Half-width (points) of the grab zone around the cut marker.
+	/// Half-width (points) of the grab zone around a marker.
 	private static let handleGrab: CGFloat = 12
+	/// The markers never get closer than this (seconds): something must remain.
+	static let minKeptSeconds: Double = 1
 
 	/// What the in-flight drag manipulates, decided when the press lands.
 	@State private var dragMode: DragMode?
-	private enum DragMode { case cut, seek }
+	private enum DragMode { case start, cut, seek }
 
 	var body: some View {
 		GeometryReader { geo in
 			Canvas { context, size in
 				guard !levels.isEmpty else { return }
 				let barWidth = size.width / CGFloat(levels.count)
+				let startX = duration > 0 ? size.width * CGFloat(startTime / duration) : 0
 				let cutX = duration > 0 ? size.width * CGFloat(cutTime / duration) : size.width
 				for (i, level) in levels.enumerated() {
 					let x = CGFloat(i) * barWidth
 					let h = max(2, CGFloat(level) * size.height)
 					let bar = CGRect(x: x, y: (size.height - h) / 2,
 						width: max(barWidth - 1, 0.5), height: h)
-					let removed = x + barWidth / 2 > cutX
+					let mid = x + barWidth / 2
+					let removed = mid > cutX || mid < startX
 					let quiet = level < TrimWaveform.quietLevel
 					let color: Color = removed
 						? (quiet ? .red.opacity(0.2) : .red.opacity(0.45))
 						: (quiet ? .secondary.opacity(0.3) : .accentColor)
 					context.fill(Path(roundedRect: bar, cornerRadius: barWidth / 3), with: .color(color))
 				}
-				// Playhead (below the cut marker so the cut point always stays visible).
+				// Playhead (below the markers so the cut points always stay visible).
 				if duration > 0 {
 					let playX = size.width * CGFloat(min(max(currentTime / duration, 0), 1))
 					context.fill(Path(CGRect(x: playX - 0.75, y: 0, width: 1.5, height: size.height)),
 						with: .color(.primary.opacity(0.7)))
 				}
-				// Cut marker on top of the bars.
+				// Start and end markers on top of the bars.
+				context.fill(Path(CGRect(x: startX - 0.75, y: 0, width: 1.5, height: size.height)),
+					with: .color(.green))
 				context.fill(Path(CGRect(x: cutX - 0.75, y: 0, width: 1.5, height: size.height)),
 					with: .color(.red))
 			}
@@ -125,19 +132,27 @@ struct TrimWaveformView: View {
 				DragGesture(minimumDistance: 0)
 					.onChanged { value in
 						guard duration > 0, geo.size.width > 0 else { return }
+						let startX = geo.size.width * CGFloat(startTime / duration)
 						let cutX = geo.size.width * CGFloat(cutTime / duration)
-						// Grabbing on (or very near) the cut marker moves the cut point;
-						// pressing anywhere else scrubs playback.
+						// Grabbing on (or very near) a marker moves it - the nearer one when
+						// both are in reach; pressing anywhere else scrubs playback.
 						if dragMode == nil {
-							dragMode = abs(value.startLocation.x - cutX) <= Self.handleGrab ? .cut : .seek
+							let x = value.startLocation.x
+							let dStart = abs(x - startX), dCut = abs(x - cutX)
+							if min(dStart, dCut) > Self.handleGrab { dragMode = .seek }
+							else { dragMode = dStart < dCut ? .start : .cut }
 						}
 						let t = min(max(value.location.x / geo.size.width, 0), 1) * duration
-						if dragMode == .cut { cutTime = t } else { onSeek(t) }
+						switch dragMode {
+						case .start: startTime = min(t, max(cutTime - Self.minKeptSeconds, 0))
+						case .cut: cutTime = max(t, min(startTime + Self.minKeptSeconds, duration))
+						default: onSeek(t)
+						}
 					}
 					.onEnded { _ in dragMode = nil }
 			)
 		}
 		.frame(height: 44)
-		.help("Loudness over time - dim bars are quiet. Click to seek playback here; drag the red marker to place the cut point.")
+		.help("Loudness over time - dim bars are quiet. Click to seek playback here; drag the green marker to set where the meeting starts and the red one where it ends.")
 	}
 }

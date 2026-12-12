@@ -84,7 +84,7 @@ struct MeetingDetail: View {
 					// dedicated trim window. Needs playable audio to trim.
 					if !audioURLs.isEmpty && !busy {
 						Button { openWindow(id: "audio-trim", value: meeting.id) } label: { Image(systemName: "scissors") }
-							.help("Trim recording (cut off the end)")
+							.help("Trim recording (cut off the start or the end)")
 					}
 					// Only offer Compress when the meeting is idle and still has WAVs -
 					// i.e. an interrupted/failed recording. During normal processing the

@@ -348,7 +348,8 @@ final class RecordingController: ObservableObject {
 			DispatchQueue.main.async { self.status = "Summarizing…"; self.progress = 0.92 }
 			let prompt = settings.currentPrompt().replacingOccurrences(of: "{{language}}", with: Self.languageName(lang))
 			do {
-				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, prompt: prompt, engine: engine)
+				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, vocabulary: hint,
+					transliterated: useParakeet, prompt: prompt, engine: engine)
 				if summary.isEmpty { summaryError = "the model returned an empty summary" }
 				// Only claim a model when it actually produced a summary - an empty or
 				// failed run must not label the note with a model that wrote nothing.

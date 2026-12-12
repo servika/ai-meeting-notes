@@ -31,7 +31,7 @@ struct TranscriptionModelSection: View {
 
 			TextField("Vocabulary hint (optional)", text: $settings.transcriptionPrompt, axis: .vertical)
 				.lineLimit(2...4)
-			Text("Helps spelling of names and terms. List participant names, product/company names, and any jargon - e.g. \"Зустріч українською. Сергій, Олег, Keystone, Acme, whisper.\"")
+			Text("Helps spelling of names and terms - in the transcript, and again in the summary (the summary model is told these are the correct spellings). List participant names, product/company names, and any jargon - e.g. \"Зустріч українською. Сергій, Олег, Keystone, Acme, whisper.\"")
 				.font(.caption).foregroundStyle(.secondary)
 
 			HStack {

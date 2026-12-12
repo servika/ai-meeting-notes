@@ -104,21 +104,7 @@ the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLA
 
 ## UX polish
 
-- **macOS: add a start handle to the Trim window (match Windows).** The Windows app
-  now has a visual trim with both a start and an end handle
-  (`WaveformTrimControl` + `TrimWindow`), but the macOS `TrimAudioWindow` still cuts
-  the tail only (`cutTime`, "keeps the first …"). Follow-up: add a start marker to
-  `TrimWaveformView`/`TrimAudioWindow` and pass a start offset through
-  `RecordingController.trimAudio` so the head can be cut too.
-
-- **Don't show the Compress button while a meeting is still processing.**
-  Compression is the last pipeline step (transcribe → summarize → compress), so on a
-  long meeting the note appears with its raw WAVs on disk for several minutes before
-  they're compressed away. The Compress button is visible (though disabled) during
-  that window, which looks like auto-compression didn't happen. Fix: hide the button
-  while the meeting is busy/processing (only show it once idle *and* uncompressed WAVs
-  remain - i.e. a genuinely interrupted/failed recording), and/or show a brief
-  "Compressing…" status. Purely cosmetic; compression itself works correctly.
+_Nothing open right now - the last two items shipped (see Completed)._
 
 ## Summary quality
 
@@ -224,8 +210,8 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
   Calibrated on the 2026-06-25 meeting: Yogurt's English-tuned -0.2 also catches
   ~5-10% of fine surzhyk/Russian-mixed Ukrainian chunks, which is harmless as
   they're re-read, not dropped - but a Ukrainian-specific threshold could cut
-  that whisper time); spelling the vocabulary-hint words into the summary prompt
-  so jargon is fixed in the notes; port to Windows.
+  that whisper time); ~~spelling the vocabulary-hint words into the summary prompt
+  so jargon is fixed in the notes~~ (done in 0.41.0); port to Windows.
 
 - **Hardware-aware model choice at setup (replace RAM-only thresholds).**
   Today `recommendedWhisperModel` / `recommendedOllamaModel`
@@ -363,6 +349,20 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full shipped history. Highlights:
 
+- ✅ **Vocabulary hint reaches the summary.** Shipped in macOS 0.41.0. The
+  vocabulary hint was only a whisper prompt (and never reached the Parakeet engine,
+  which takes none), so jargon misheard in the transcript stayed misspelled in the
+  notes. The summary model now gets the hint as the correct spellings (map and
+  reduce passes alike), plus - for Parakeet transcripts - a note that English terms
+  may appear in Cyrillic ("піродії" → PRD).
+- ✅ **macOS: start handle in the Trim window (matches Windows).** Shipped in macOS
+  0.41.0. A green start marker + slider next to the red end one, so small talk
+  before the meeting can be cut as well as a forgotten tail;
+  `RecordingController.trimAudio(_:startSeconds:endSeconds:)` cuts both WAV and
+  M4A tracks from the start offset.
+- ✅ **Don't show the Compress button while a meeting is still processing.**
+  Shipped in macOS 0.35.0 (the button only appears once the meeting is idle and
+  uncompressed WAVs remain).
 - ✅ **Windows: visual trim with start & end handles.** Shipped in Windows 0.5.0.
   Trimming opens a window with a loudness waveform and a draggable green start /
   red end handle, a preview transport, and "set to playhead" shortcuts - cutting
@@ -443,8 +443,9 @@ exits after each transcription.)
 
 ## Postponed
 
-- **Keychain for the Claude API key.**
-  Currently stored in UserDefaults as plaintext; move it to the Keychain.
+- **Safer storage for the Claude API key.**
+  Currently stored in UserDefaults as plaintext. The Keychain was the obvious
+  candidate but isn't wanted (2026-12) - where to keep it instead is still open.
 - **Add more meeting languages.**
   Keep **Auto-detect** as an option (decided - it stays). Expand the explicit
   language list in `meetingLanguages` beyond English/Ukrainian in a future

@@ -60,6 +60,67 @@ final class TrimTests: XCTestCase {
 		XCTAssertEqual(try? Data(contentsOf: URL(fileURLWithPath: junk)), Data("not audio".utf8))
 	}
 
+	/// A 16 kHz mono WAV whose every sample encodes its own time (0.1 per second),
+	/// so a trim can be checked for *which* part it kept, not just how much.
+	private func makeRampWAV(at path: String, seconds: Double) throws {
+		let rate = 16_000.0
+		let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
+		let file = try AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: [
+			AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
+			AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+		])
+		let n = AVAudioFrameCount(seconds * rate)
+		let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: n)!
+		buf.frameLength = n
+		for i in 0..<Int(n) { buf.floatChannelData![0][i] = Float(Double(i) / rate * 0.1) }
+		try file.write(from: buf)
+	}
+
+	private func firstSample(of path: String) throws -> Float {
+		let f = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+		let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 16)!
+		try f.read(into: buf, frameCount: 16)
+		return buf.floatChannelData![0][0]
+	}
+
+	func testTrimmingTheStartKeepsTheLaterPart() throws {
+		let path = dir.appendingPathComponent("ramp.wav").path
+		try makeRampWAV(at: path, seconds: 4)
+
+		XCTAssertTrue(RecordingController.trimTrack(path: path, startSeconds: 1, endSeconds: 3))
+		XCTAssertEqual(try duration(of: path), 2, accuracy: 0.05)
+		// The first sample left is the one recorded at 1 s.
+		XCTAssertEqual(try firstSample(of: path), 0.1, accuracy: 0.002)
+	}
+
+	func testTrimmingOnlyTheStartRunsToTheEnd() throws {
+		let path = dir.appendingPathComponent("ramp.wav").path
+		try makeRampWAV(at: path, seconds: 4)
+
+		XCTAssertTrue(RecordingController.trimTrack(path: path, startSeconds: 2.5, endSeconds: 60))
+		XCTAssertEqual(try duration(of: path), 1.5, accuracy: 0.05)
+		XCTAssertEqual(try firstSample(of: path), 0.25, accuracy: 0.002)
+	}
+
+	func testAStartAtOrPastTheEndIsRejectedAndLeavesTheTrackAlone() throws {
+		let path = dir.appendingPathComponent("track.wav").path
+		try makeTestWAV(at: path, seconds: 2)
+
+		XCTAssertFalse(RecordingController.trimTrack(path: path, startSeconds: 3, endSeconds: 4))
+		XCTAssertFalse(RecordingController.trimTrack(path: path, startSeconds: 1.5, endSeconds: 1.5))
+		XCTAssertEqual(try duration(of: path), 2, accuracy: 0.05)
+	}
+
+	func testTrimmingTheStartOfACompressedTrack() throws {
+		let wav = dir.appendingPathComponent("track.wav").path
+		let m4a = dir.appendingPathComponent("track.m4a").path
+		try makeTestWAV(at: wav, seconds: 4)
+		XCTAssertTrue(RecordingController.compressToM4A(wav: wav, m4a: m4a))
+
+		XCTAssertTrue(RecordingController.trimTrack(path: m4a, startSeconds: 2, endSeconds: 60))
+		XCTAssertEqual(try duration(of: m4a), 2, accuracy: 0.15)
+	}
+
 	func testTrimShortensACompressedTrackToo() throws {
 		let wav = dir.appendingPathComponent("track.wav").path
 		let m4a = dir.appendingPathComponent("track.m4a").path

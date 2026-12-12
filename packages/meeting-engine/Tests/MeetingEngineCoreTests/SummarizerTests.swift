@@ -38,6 +38,28 @@ final class SummarizerPromptTests: XCTestCase {
 		XCTAssertEqual(Summarizer.withNotes("TEXT", ""), "TEXT")
 		XCTAssertEqual(Summarizer.withNotes("TEXT", "  \n "), "TEXT")
 	}
+
+	// MARK: vocabulary → spelling guidance
+
+	func testNoGlossaryWithoutVocabularyOrTransliteration() {
+		XCTAssertEqual(Summarizer.glossary(vocabulary: "  \n", transliterated: false), "")
+		XCTAssertEqual(Summarizer.withGlossary("TEXT", ""), "TEXT")
+	}
+
+	func testVocabularyIsHandedOverAsTheCorrectSpellings() {
+		let g = Summarizer.glossary(vocabulary: "Сергій, Keystone, PRD", transliterated: false)
+		XCTAssertTrue(g.contains("Сергій, Keystone, PRD"), g)
+		XCTAssertTrue(g.contains("correct spellings"), g)
+		XCTAssertFalse(g.contains("Cyrillic"), g)
+		let text = Summarizer.withGlossary("TRANSCRIPT", g)
+		XCTAssertTrue(text.hasPrefix("TRANSCRIPT\n\n---\n"), text)
+	}
+
+	func testTransliterationNoteOnlyWhenAsked() {
+		let g = Summarizer.glossary(vocabulary: "", transliterated: true)
+		XCTAssertTrue(g.contains("Cyrillic"), g)
+		XCTAssertFalse(g.contains("correct spellings"), g)
+	}
 }
 
 final class SummarizerChunkTests: XCTestCase {

@@ -39,7 +39,7 @@ struct ParakeetSection: View {
 				if !ParakeetTranscriber.covers(lang) {
 					stageNote("Parakeet doesn't cover \"\(lang)\" - meetings in that language use whisper.")
 				}
-				Text("Used instead of whisper for every new recording and re-generate. Covers 25 European languages (incl. Ukrainian, Russian, English). Parts it reads unsurely are re-read by the whisper model below (and the vocabulary hint applies only there). Turn it off under General → Experimental features.")
+				Text("Used instead of whisper for every new recording and re-generate. Covers 25 European languages (incl. Ukrainian, Russian, English). Parakeet takes no vocabulary hint, but the summary still gets it as the correct spellings (and is told English terms may come out in Cyrillic). Parts it reads unsurely are re-read by the whisper model below. Turn it off under General → Experimental features.")
 					.font(.caption).foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
 				if downloader.isDownloading {
