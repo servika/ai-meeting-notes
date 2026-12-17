@@ -34,6 +34,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private string _audioBase = "";
     private string _outBase = "";
     private DateTime _recordStart;
+    private string _recordTitle = "";
+    private int _personalNoteCount;
     private CancellationTokenSource? _processingCts;
     private List<Meeting> _allMeetings = [];
 
@@ -120,6 +122,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (!_recording && !_processing) StartRecording();
         });
         menu.Items.Add(recordItem);
+        var noteItem = new System.Windows.Forms.ToolStripMenuItem("Add a Note…");
+        noteItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            Show(); Activate();
+            if (_recording) PersonalNoteBox.Focus();
+        });
+        menu.Items.Add(noteItem);
+        menu.Opening += (_, _) => noteItem.Enabled = _recording;
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => Application.Current.Shutdown());
         _trayIcon.ContextMenuStrip = menu;
@@ -375,6 +385,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         var name = "Meeting " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
         _recordStart = DateTime.Now;
+        _recordTitle = name;
         _audioBase = "recordings/" + name;
         _outBase = Path.Combine(VaultBox.Text, "recordings", name);
         Directory.CreateDirectory(Path.GetDirectoryName(_outBase)!);
@@ -404,6 +415,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _stopping = false;
         RecordButton.Content = "■ Stop & Process";
         StatusText.Text = "Recording…";
+        _personalNoteCount = 0;
+        PersonalNoteBox.Text = "";
+        PersonalNoteCount.Text = "";
+        PersonalNotePanel.Visibility = Visibility.Visible;
         StartAutoStopWatchdog();
         UpdateTrayIcon();
     }
@@ -430,6 +445,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         StopAutoStopWatchdog();
         RecordButton.IsEnabled = false;
+        PersonalNotePanel.Visibility = Visibility.Collapsed;
         StatusText.Text = "Stopping…";
         try
         {
@@ -443,7 +459,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             UpdateTrayIcon();
 
             var duration = (int)(DateTime.Now - _recordStart).TotalSeconds;
-            var title = Path.GetFileName(_outBase);
+            var title = _recordTitle;
 
             await RunPipelineAsync(result.SystemPath, result.MicPath, title, _recordStart,
                 _audioBase, duration, result.MicWarning);
@@ -470,6 +486,53 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (!_processing) RecordButton.IsEnabled = true;
         }
     }
+
+    // ---- personal notes ----
+
+    // Enter adds the line to the meeting's ## My notes, stamped with the meeting
+    // clock. Written straight into the note file (created as a stub on the first
+    // note), so a crash or forced quit mid-meeting can't lose it.
+    private void OnPersonalNoteKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || !_recording) return;
+        e.Handled = true;
+        var text = PersonalNoteBox.Text.Trim();
+        if (text.Length == 0) return;
+        try
+        {
+            var store = new MeetingStore(VaultBox.Text);
+            var path = store.NotePath(_recordTitle);
+            var created = !File.Exists(path);
+            var date = _recordStart.ToString("yyyy-MM-dd HH-mm-ss");
+            NoteFormat.AppendPersonalNote(path, text, (DateTime.Now - _recordStart).TotalSeconds,
+                () => NoteFormat.BuildNote(_recordTitle, date, _audioBase, 0, 0, "",
+                    "_Recording in progress…_", AppVersion));
+            _personalNoteCount++;
+            PersonalNoteBox.Text = "";
+            PersonalNoteCount.Text = _personalNoteCount == 1 ? "1 note added" : $"{_personalNoteCount} notes added";
+            if (created) { RefreshMeetings(); SelectMeetingByTitle(_recordTitle); }
+            else if (SelectedMeeting()?.Path == path) ReloadSelectedMeeting();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Exception("notes: append", ex);
+            StatusText.Text = "Couldn't save the note: " + ex.Message;
+        }
+    }
+
+    private void OnSaveMyNotes(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMeeting() is not { } m) return;
+        try
+        {
+            StatusText.Text = MeetingStore.SavePersonalNotes(m.Path, MyNotesBox.Text)
+                ? "My notes saved." : "No changes.";
+            ReloadSelectedMeeting();
+        }
+        catch (Exception ex) { StatusText.Text = "Couldn't save notes: " + ex.Message; }
+    }
+
+    private void ReloadSelectedMeeting() => OnMeetingSelected(MeetingList, null!);
 
     // ---- pipeline (shared by record + re-generate) ----
 
@@ -522,6 +585,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 Language = LanguageBox.Text,
                 WhisperModelPath = ModelBox.Text,
                 SummaryPrompt = prompt,
+                VocabularyHint = VocabularyBox.Text,
                 Engine = BuildEngine(),
                 AppVersion = AppVersion,
                 AudioRetention = AudioRetentionBox.SelectedIndex switch
@@ -779,6 +843,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             0 => SummaryBox.Text,
             1 => TranscriptBox.Text,
+            3 => MyNotesBox.Text,
             _ => DetailBox.Text,
         };
         if (string.IsNullOrEmpty(text)) return;
@@ -787,6 +852,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             0 => "Summary copied.",
             1 => "Transcript copied.",
+            3 => "My notes copied.",
             _ => "Markdown copied.",
         };
     }
@@ -846,6 +912,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             DetailBox.Text = _currentNoteContent;
             SummaryBox.Text = NoteFormat.ExtractSummary(_currentNoteContent);
             TranscriptBox.Text = NoteFormat.ExtractTranscript(_currentNoteContent);
+            MyNotesBox.Text = NoteFormat.ExistingPersonalNotes(_currentNoteContent);
 
             // Duration
             DurationLabel.Text = m.DurationSeconds > 0 ? $"Duration: {FormatTime(m.DurationSeconds)}" : "";
@@ -877,6 +944,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         DetailBox.Text = "";
         SummaryBox.Text = "";
         TranscriptBox.Text = "";
+        MyNotesBox.Text = "";
         DurationLabel.Text = "";
         DetailTitle.Text = "";
         DetailContent.Visibility = Visibility.Collapsed;
@@ -1025,7 +1093,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         int Engine = 0, string OllamaUrl = "http://localhost:11434", string OllamaModel = "qwen2.5:7b",
         string ClaudeModel = "claude-opus-4-8", string MicDeviceId = "", int Theme = 0,
         int AudioRetention = 0, bool AutoStop = true, int AutoStopMinutes = 5,
-        bool DetectMeetings = true, string CustomPrompt = "", bool DiagnosticLog = false);
+        bool DetectMeetings = true, string CustomPrompt = "", bool DiagnosticLog = false,
+        string VocabularyHint = "");
 
     private void OnSaveSettings(object sender, RoutedEventArgs e)
     {
@@ -1036,7 +1105,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             AudioRetentionBox.SelectedIndex, AutoStopCheck.IsChecked == true,
             int.TryParse(AutoStopMinutesBox.Text, out var m) ? m : 5,
             DetectMeetingsCheck.IsChecked == true, PromptBox.Text,
-            DiagnosticLogCheck.IsChecked == true);
+            DiagnosticLogCheck.IsChecked == true, VocabularyBox.Text);
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(s));
         StatusText.Text = "Settings saved.";
@@ -1082,6 +1151,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         AutoStopMinutesBox.Text = s.AutoStopMinutes.ToString();
         DetectMeetingsCheck.IsChecked = s.DetectMeetings;
         PromptBox.Text = s.CustomPrompt;
+        VocabularyBox.Text = s.VocabularyHint ?? "";
         DiagnosticLogCheck.IsChecked = s.DiagnosticLog;
         ApplyDiagnosticLogSetting();
     }

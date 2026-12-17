@@ -109,6 +109,15 @@
                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                    Appearance="Primary" Click="OnRecordClick" />
 
+                        <!-- Personal notes while recording: one line at a time, each
+                             stamped with the meeting clock into the note's ## My notes -->
+                        <StackPanel x:Name="PersonalNotePanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <ui:TextBox x:Name="PersonalNoteBox" PlaceholderText="Add a note… (Enter)"
+                                        KeyDown="OnPersonalNoteKeyDown" />
+                            <TextBlock x:Name="PersonalNoteCount" FontSize="11" Margin="0,2,0,0"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                        </StackPanel>
+
                         <TextBlock x:Name="StatusText" Margin="0,10,0,2" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Idle." />
 
@@ -315,6 +324,24 @@
                                                 BorderThickness="0" Background="Transparent" />
                                 </ui:Card>
                             </TabItem>
+                            <TabItem Header="My notes">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                        <ui:Button Content="Save" DockPanel.Dock="Right" Appearance="Primary"
+                                                   Click="OnSaveMyNotes" />
+                                        <TextBlock FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   Text="Your own notes, participants, links. Never rewritten by the app; re-generate hands them to the summary as your emphasis." />
+                                    </DockPanel>
+                                    <ui:Card Padding="0">
+                                        <ui:TextBox x:Name="MyNotesBox"
+                                                    VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                                    FontFamily="Segoe UI" AcceptsReturn="True"
+                                                    PlaceholderText="- [12:04] ask about the budget"
+                                                    BorderThickness="0" Background="Transparent" />
+                                    </ui:Card>
+                                </DockPanel>
+                            </TabItem>
                         </TabControl>
                     </DockPanel>
 
@@ -384,6 +411,14 @@
                                     <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseWhisper" />
                                     <ui:TextBox x:Name="WhisperBox" />
                                 </DockPanel>
+
+                                <TextBlock Text="Vocabulary hint (optional)" Margin="0,10,0,2" />
+                                <ui:TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                            Height="56" VerticalScrollBarVisibility="Auto"
+                                            PlaceholderText="Names, products, jargon - e.g. Kubernetes, Sergii, OKR" />
+                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Text="Biases whisper's spelling, and is given to the summary model as the correct spellings." />
 
                                 <TextBlock Text="Microphone" Margin="0,10,0,2" />
                                 <ComboBox x:Name="MicPicker" DisplayMemberPath="Name" SelectedValuePath="Id" HorizontalAlignment="Stretch" />

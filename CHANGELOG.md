@@ -858,6 +858,25 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.8.0] - 2026-12-17
+
+#### Added
+- **Personal notes during a meeting** - the port of macOS 0.40.0. While
+  recording, a field under **Record** takes a line at a time (Enter adds it); each
+  is stamped with the meeting clock (`- [12:04] ask about the budget`) and written
+  straight into the note's `## My notes` section, so nothing is lost if the app
+  crashes mid-meeting. The tray menu gets **Add a Note…** while recording. A new
+  **My notes** tab on each meeting makes the section editable afterwards - for
+  your own notes, participants, links or anything else.
+  The section is **never** rewritten by the app: re-generating (and trimming)
+  carries it across untouched, including a note written on macOS. It's handed to
+  the summary model as your own emphasis. Format is byte-identical to macOS (see
+  [NOTE-FORMAT.md](NOTE-FORMAT.md)).
+- **Vocabulary hint** (Settings) - the port of macOS 0.41.0. Names, products and
+  jargon are passed to whisper as an initial prompt (`--prompt`,
+  `--carry-initial-prompt`) and to the summary model as the correct spellings
+  (single pass, map and reduce).
+
 ### [0.7.0] - 2026-08-14
 
 #### Added

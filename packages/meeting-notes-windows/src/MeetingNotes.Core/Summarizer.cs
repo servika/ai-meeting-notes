@@ -42,15 +42,26 @@ public sealed class Summarizer(HttpClient http)
     // Per-chunk size in the map phase (~18k tokens - comfortably fits 32k models).
     internal const int ChunkChars = 60_000;
 
+    /// <summary>
+    /// Summarize a transcript. <paramref name="notes"/> are the user's own notes
+    /// jotted during the meeting (never spoken, so not in the transcript); they ride
+    /// along on the final prompt - in map-reduce on the reduce step - so they always
+    /// reach the model that writes the summary. <paramref name="vocabulary"/> is the
+    /// user's vocabulary hint (names, products, jargon), handed to the model as the
+    /// correct spellings since speech recognition still misspells them. Port of the
+    /// macOS Summarizer (0.40.0 notes, 0.41.0 vocabulary).
+    /// </summary>
     public async Task<string> SummarizeAsync(
         string transcript, string prompt, SummaryEngine engine,
-        CancellationToken ct = default, IProgress<string>? progress = null)
+        CancellationToken ct = default, IProgress<string>? progress = null,
+        string notes = "", string vocabulary = "")
     {
+        var terms = Glossary(vocabulary);
         // Short/medium meetings: one pass.
         if (transcript.Length <= MapReduceThresholdChars)
         {
             progress?.Report("Summarizing (single pass)…");
-            return await RunAsync(Fill(prompt, transcript), engine, keepAlive: 0, ct);
+            return await RunAsync(Fill(prompt, WithGlossary(WithNotes(transcript, notes), terms)), engine, keepAlive: 0, ct);
         }
 
         // Long meetings: map-reduce. Summarize each chunk into partial notes (model
@@ -60,12 +71,41 @@ public sealed class Summarizer(HttpClient http)
         for (var i = 0; i < chunks.Count; i++)
         {
             progress?.Report($"Summarizing chunk {i + 1}/{chunks.Count}…");
-            var mapped = await RunAsync(MapPrompt(chunks[i], i + 1, chunks.Count), engine, keepAlive: 300, ct);
+            var mapped = await RunAsync(WithGlossary(MapPrompt(chunks[i], i + 1, chunks.Count), terms), engine, keepAlive: 300, ct);
             if (mapped.Length > 0) partials.Add($"## Part {i + 1} of {chunks.Count}\n{mapped}");
         }
         progress?.Report("Combining summaries…");
         var combined = string.Join("\n\n", partials);
-        return await RunAsync(Fill(prompt, combined), engine, keepAlive: 0, ct);
+        return await RunAsync(Fill(prompt, WithGlossary(WithNotes(combined, notes), terms)), engine, keepAlive: 0, ct);
+    }
+
+    /// <summary>Spelling guidance for the summary model, or "" when there's nothing to say.</summary>
+    internal static string Glossary(string vocabulary)
+    {
+        var v = vocabulary.Trim();
+        if (v.Length == 0) return "";
+        return "The transcript comes from speech recognition, which often misspells names and terms " +
+            "(by ear, or in the wrong alphabet). The person recording gave these as the correct spellings - " +
+            "wherever the transcript has something that sounds like one of them, use this spelling in your output:" +
+            "\n\n" + v;
+    }
+
+    /// <summary>Append the spelling guidance (if any) after the text handed to the model.</summary>
+    internal static string WithGlossary(string text, string glossary) =>
+        glossary.Length == 0 ? text : $"{text}\n\n---\n{glossary}";
+
+    /// <summary>
+    /// Append the user's own in-meeting notes, told apart from the transcript so the
+    /// model treats them as emphasis rather than as something someone said.
+    /// </summary>
+    internal static string WithNotes(string text, string notes)
+    {
+        var n = notes.Trim();
+        if (n.Length == 0) return text;
+        return text + "\n\n---\n" +
+            "The person recording also jotted these personal notes during the meeting. They were not said " +
+            "out loud, so they are not in the transcript above - treat them as what mattered most to that " +
+            "person, and make sure the summary and action items reflect them:\n\n" + n;
     }
 
     /// <summary>Substitute text into a prompt's {{transcript}} placeholder (or append if absent).</summary>

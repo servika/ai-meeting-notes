@@ -8,6 +8,8 @@ public sealed record PipelineOptions
     public string Language { get; init; } = "auto";
     public string WhisperModelPath { get; init; } = "";
     public string SummaryPrompt { get; init; } = "";
+    /// <summary>Names, products, jargon: passed to whisper as a prompt and to the summary as correct spellings.</summary>
+    public string VocabularyHint { get; init; } = "";
     public SummaryEngine? Engine { get; init; }
     public string AppVersion { get; init; } = "0.1.0";
     /// <summary>"original" keeps WAV, "compressed" → M4A, "delete" removes audio after transcription.</summary>
@@ -50,11 +52,11 @@ public sealed class MeetingPipeline(
             progress?.Report(new(0.05, "Transcribing microphone…"));
             var segments = new List<TranscriptSegment>();
             if (File.Exists(micWav))
-                segments.AddRange(await transcriber.TranscribeAsync(micWav, opts.WhisperModelPath, "You", opts.Language, ct));
+                segments.AddRange(await transcriber.TranscribeAsync(micWav, opts.WhisperModelPath, "You", opts.Language, ct, opts.VocabularyHint));
 
             progress?.Report(new(0.45, "Transcribing system audio…"));
             if (File.Exists(systemWav))
-                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, "Them", opts.Language, ct));
+                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, "Them", opts.Language, ct, opts.VocabularyHint));
 
             progress?.Report(new(0.85, "Merging tracks…"));
             segments = Transcriber.RemoveCrossTrackEchoes(segments);
@@ -77,8 +79,11 @@ public sealed class MeetingPipeline(
                     var sumProgress = progress is not null
                         ? new Progress<string>(s => progress.Report(new(0.90, s)))
                         : null;
+                    // What the user jotted during the meeting - read from the note on
+                    // disk, handed to the model as their own emphasis.
                     summary = await summarizer.SummarizeAsync(
-                        transcript, opts.SummaryPrompt, opts.Engine, ct, sumProgress);
+                        transcript, opts.SummaryPrompt, opts.Engine, ct, sumProgress,
+                        notes: store.ReadPersonalNotes(title), vocabulary: opts.VocabularyHint);
                     // Only credit a model that actually produced text.
                     if (summary.Length > 0) summaryModel = opts.Engine.Label;
                 }

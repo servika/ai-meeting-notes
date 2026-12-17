@@ -91,17 +91,6 @@ the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLA
   reputation but needs a hardware token / cloud HSM) signed with `signtool` -
   would require swapping the signing steps in the workflow.
 
-- **Port personal notes (`## My notes`).** The macOS app (0.40.0) writes a
-  `## My notes` section under the title - timestamped lines you jot while
-  recording, plus free-form edits - and carries it across every re-generate.
-  `NoteFormat.cs` doesn't know about it yet, so a note edited on macOS and
-  re-generated on Windows would **lose that section**. Port, in order:
-  1. read/preserve the section on re-generate (the data-loss half - do this first,
-     even without any UI);
-  2. write it in `BuildNote` (byte-identical to macOS - see NOTE-FORMAT.md);
-  3. pass it to the summarizer alongside the transcript;
-  4. the WPF UI: a note field while recording, and an editable tab afterwards.
-
 ## UX polish
 
 _Nothing open right now - the last two items shipped (see Completed)._
@@ -211,7 +200,8 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
   ~5-10% of fine surzhyk/Russian-mixed Ukrainian chunks, which is harmless as
   they're re-read, not dropped - but a Ukrainian-specific threshold could cut
   that whisper time); ~~spelling the vocabulary-hint words into the summary prompt
-  so jargon is fixed in the notes~~ (done in 0.41.0); port to Windows.
+  so jargon is fixed in the notes~~ (done in 0.41.0); ~~port the vocabulary hint to
+  Windows~~ (done in Windows 0.8.0).
 
 - **Hardware-aware model choice at setup (replace RAM-only thresholds).**
   Today `recommendedWhisperModel` / `recommendedOllamaModel`
@@ -346,6 +336,11 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
   meeting.
 
 ## Completed
+
+- **Windows: personal notes + vocabulary hint** (Windows 0.8.0) - parity with macOS
+  0.40.0 / 0.41.0: `## My notes` preserved on re-generate, written byte-identically,
+  handed to the summary; vocabulary hint passed to whisper (`--prompt`) and to the
+  summary as correct spellings.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full shipped history. Highlights:
 

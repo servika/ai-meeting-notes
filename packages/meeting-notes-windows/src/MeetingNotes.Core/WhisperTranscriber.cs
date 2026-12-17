@@ -16,7 +16,7 @@ public sealed class WhisperTranscriber(string whisperExePath)
     /// </summary>
     public async Task<List<TranscriptSegment>> TranscribeAsync(
         string wavPath, string modelPath, string speaker,
-        string language = "auto", CancellationToken ct = default)
+        string language = "auto", CancellationToken ct = default, string prompt = "")
     {
         if (!File.Exists(modelPath))
             throw new InvalidOperationException($"whisper model not found: {modelPath}");
@@ -25,7 +25,7 @@ public sealed class WhisperTranscriber(string whisperExePath)
             Path.GetDirectoryName(wavPath)!, Path.GetFileNameWithoutExtension(wavPath));
         var jsonPath = outBase + ".json";
 
-        var args = new[]
+        var args = new List<string>
         {
             "-m", modelPath, "-f", wavPath, "-l", language,
             "-oj", "-of", outBase, "--suppress-nst",
@@ -33,6 +33,11 @@ public sealed class WhisperTranscriber(string whisperExePath)
             // recordings (port of macOS 0.37.1 fix).
             "-mc", "0",
         };
+        var hint = prompt.Trim();
+        if (hint.Length > 0)
+            // Bias spelling/vocabulary across the whole recording, not just the start
+            // (port of the macOS vocabulary hint).
+            args.AddRange(["--prompt", hint, "--carry-initial-prompt"]);
         await RunAsync(whisperExePath, args, ct);
 
         if (!File.Exists(jsonPath))

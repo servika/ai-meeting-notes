@@ -29,13 +29,40 @@ public sealed class MeetingStore(string meetingsFolder)
         string audioExt = "wav", string summaryModel = "")
     {
         Directory.CreateDirectory(meetingsFolder);
+        var path = NotePath(title);
+        // The user's own notes are carried across untouched - re-read at write time,
+        // so notes added while a minutes-long run was going (in the app or in
+        // Obsidian) aren't overwritten by the finished note.
         var body = NoteFormat.BuildNote(
             title, date.ToString(DateFormat, CultureInfo.InvariantCulture),
             audioBase, durationSeconds, speakerCount, summary, transcript, appVersion,
-            audioExt, summaryModel: summaryModel);
-        var path = Path.Combine(meetingsFolder, Sanitize(title) + ".md");
+            audioExt, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(title));
         File.WriteAllText(path, body);
         return path;
+    }
+
+    /// <summary>Full path of the note named <paramref name="title"/>.</summary>
+    public string NotePath(string title) => Path.Combine(meetingsFolder, Sanitize(title) + ".md");
+
+    /// <summary>The <c>## My notes</c> currently on disk for a meeting ("" when none).</summary>
+    public string ReadPersonalNotes(string title)
+    {
+        var path = NotePath(title);
+        return File.Exists(path) ? NoteFormat.ExistingPersonalNotes(File.ReadAllText(path)) : "";
+    }
+
+    /// <summary>
+    /// Write the user's own notes into a meeting's <c>## My notes</c> section,
+    /// leaving the rest of the note untouched. Returns false when nothing changed.
+    /// </summary>
+    public static bool SavePersonalNotes(string notePath, string notes)
+    {
+        if (!File.Exists(notePath)) return false;
+        var content = File.ReadAllText(notePath);
+        var updated = NoteFormat.WithPersonalNotes(content, notes);
+        if (updated == content) return false;
+        File.WriteAllText(notePath, updated);
+        return true;
     }
 
     /// <summary>List meeting notes, newest first by the note's own <c>date:</c> frontmatter.</summary>
