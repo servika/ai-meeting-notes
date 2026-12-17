@@ -109,6 +109,12 @@
                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                    Appearance="Primary" Click="OnRecordClick" />
 
+                        <!-- Add a meeting from an existing audio file instead of recording one -->
+                        <ui:Button x:Name="ImportButton" Content="Import audio…" Margin="0,6,0,0"
+                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                   ToolTip="Transcribe and summarize an existing recording (MP3, M4A, WAV, AAC, FLAC) - Ctrl+O"
+                                   Click="OnImportClick" />
+
                         <!-- Personal notes while recording: one line at a time, each
                              stamped with the meeting clock into the note's ## My notes -->
                         <StackPanel x:Name="PersonalNotePanel" Visibility="Collapsed" Margin="0,8,0,0">

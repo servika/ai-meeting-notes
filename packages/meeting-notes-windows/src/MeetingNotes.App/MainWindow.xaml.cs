@@ -11,6 +11,7 @@ using Wpf.Ui.Appearance;
 using Microsoft.Win32;
 using Application = System.Windows.Application;
 using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
 using Clipboard = System.Windows.Clipboard;
 using MessageBox = System.Windows.MessageBox;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
@@ -87,6 +88,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         SetupMeetingDetection();
 
         Loaded += async (_, _) => await CheckForUpdatesAsync();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; ImportAudio(); }
+        };
         Closing += (_, _) =>
         {
             _trayIcon?.Dispose();
@@ -129,7 +134,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (_recording) PersonalNoteBox.Focus();
         });
         menu.Items.Add(noteItem);
-        menu.Opening += (_, _) => noteItem.Enabled = _recording;
+        var importItem = new System.Windows.Forms.ToolStripMenuItem("Import Audio…");
+        importItem.Click += (_, _) => Dispatcher.Invoke(() => { Show(); Activate(); ImportAudio(); });
+        menu.Items.Add(importItem);
+        menu.Opening += (_, _) =>
+        {
+            noteItem.Enabled = _recording;
+            importItem.Enabled = !_recording && !_processing;
+        };
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => Application.Current.Shutdown());
         _trayIcon.ContextMenuStrip = menu;
@@ -420,6 +432,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         RecordPeopleBox.Text = "";
         PersonalNoteCount.Text = "";
         PersonalNotePanel.Visibility = Visibility.Visible;
+        ImportButton.Visibility = Visibility.Collapsed;
         StartAutoStopWatchdog();
         UpdateTrayIcon();
     }
@@ -448,6 +461,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         RecordButton.IsEnabled = false;
         SaveRecordingPeople();   // typed but never confirmed with Enter
         PersonalNotePanel.Visibility = Visibility.Collapsed;
+        ImportButton.Visibility = Visibility.Visible;
         StatusText.Text = "Stopping…";
         try
         {
@@ -709,6 +723,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void SetProcessingUI(bool active)
     {
         RecordButton.IsEnabled = !active;
+        ImportButton.IsEnabled = !active;
         ProgressPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         if (active)
         {
@@ -749,6 +764,138 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _processingCts?.Cancel();
         CancelButton.IsEnabled = false;
         StatusText.Text = "Cancelling…";
+    }
+
+    // ---- import an existing audio file ----
+
+    private void OnImportClick(object sender, RoutedEventArgs e) => ImportAudio();
+
+    // An imported file becomes an ordinary meeting: copied (converted) into the
+    // vault as its single track, a note in the list at once, then the usual
+    // pipeline. The original file is only read.
+    private async void ImportAudio()
+    {
+        if (_recording || _processing) return;
+        if (string.IsNullOrWhiteSpace(VaultBox.Text))
+        {
+            StatusText.Text = "Choose a notes folder first (Settings → Notes folder).";
+            return;
+        }
+        var pick = new OpenFileDialog { Title = "Import audio", Filter = AudioImport.DialogFilter };
+        if (pick.ShowDialog(this) != true) return;
+        var source = pick.FileName;
+        if (ShowImportForm(source) is not { } form) return;
+
+        var plan = AudioImport.Plan(VaultBox.Text, form.Title, form.Date);
+        _processing = true;
+        SetProcessingUI(true);
+        StatusText.Text = $"Importing {Path.GetFileName(source)}…";
+        int duration;
+        try
+        {
+            File.WriteAllText(plan.NotePath, AudioImport.PlaceholderNote(
+                plan, form.Date, form.People, Path.GetFileName(source), AppVersion));
+            RefreshMeetings();
+            SelectMeetingByTitle(plan.Title);
+            StatusText.Text = "Converting audio…";
+            duration = await Task.Run(() => AudioImporter.ConvertToWhisperWav(source, plan.SystemTrack));
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Exception("import: convert", ex);
+            try { if (File.Exists(plan.NotePath)) File.Delete(plan.NotePath); } catch { }
+            StatusText.Text = $"Couldn't read {Path.GetFileName(source)} - is it an MP3, M4A, WAV, AAC or FLAC audio file?";
+            RefreshMeetings();
+            return;
+        }
+        finally
+        {
+            _processing = false;
+            SetProcessingUI(false);
+        }
+
+        DiagnosticLog.Write($"import: \"{Path.GetFileName(source)}\" → \"{plan.Title}\", {duration}s");
+        await RunPipelineAsync(plan.SystemTrack, plan.MicTrack, plan.Title, form.Date, plan.AudioBase, duration);
+    }
+
+    private sealed record ImportForm(string Title, DateTime Date, List<string> People);
+
+    // The short form before an import: everything pre-filled from the file, all
+    // editable. The language is the same one the Record panel uses.
+    private ImportForm? ShowImportForm(string file)
+    {
+        var created = File.GetCreationTime(file);
+        var dlg = new Window
+        {
+            Title = "Import audio", Width = 440, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Owner = this,
+        };
+        var stack = new StackPanel { Margin = new Thickness(16) };
+        void Label(string text) => stack.Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, 8, 0, 2) });
+
+        stack.Children.Add(new TextBlock { Text = Path.GetFileName(file), FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis });
+        Label("Title");
+        var title = new TextBox { Text = Path.GetFileNameWithoutExtension(file) };
+        stack.Children.Add(title);
+
+        Label("Date and time");
+        var dateRow = new DockPanel();
+        var time = new TextBox { Text = created.ToString("HH:mm"), Width = 70, Margin = new Thickness(6, 0, 0, 0) };
+        DockPanel.SetDock(time, Dock.Right);
+        dateRow.Children.Add(time);
+        var date = new DatePicker { SelectedDate = created.Date };
+        dateRow.Children.Add(date);
+        stack.Children.Add(dateRow);
+
+        Label("Language");
+        var language = new ComboBox { IsEditable = true };
+        foreach (var item in LanguageBox.Items.OfType<ComboBoxItem>()) language.Items.Add(item.Content);
+        language.Text = LanguageBox.Text;
+        stack.Children.Add(language);
+
+        Label("Participants (comma-separated, optional)");
+        var people = new TextBox();
+        stack.Children.Add(people);
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = "The file is copied into your notes folder and processed like a recording; the original stays where it is. "
+                + "One mixed track has no You / Them split, so lines are labeled Speaker.",
+            TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 10, 0, 0), Opacity = 0.75,
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0),
+        };
+        var ok = new Button { Content = "Import", Width = 90, IsDefault = true };
+        var cancel = new Button { Content = "Cancel", Width = 90, Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
+        ok.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(title.Text)) { title.Focus(); return; }
+            if (!TimeSpan.TryParseExact(time.Text.Trim(), [@"h\:mm", @"hh\:mm"],
+                    System.Globalization.CultureInfo.InvariantCulture, out _))
+            {
+                time.Focus(); time.SelectAll(); return;
+            }
+            dlg.DialogResult = true;
+        };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        stack.Children.Add(buttons);
+        dlg.Content = stack;
+        title.SelectAll();
+        title.Focus();
+        if (dlg.ShowDialog() != true) return null;
+
+        var t = TimeSpan.ParseExact(time.Text.Trim(), [@"h\:mm", @"hh\:mm"], System.Globalization.CultureInfo.InvariantCulture);
+        if (!string.IsNullOrWhiteSpace(language.Text)) LanguageBox.Text = language.Text;
+        return new ImportForm(title.Text.Trim(), (date.SelectedDate ?? created.Date).Date + t,
+            NoteFormat.ParsePeopleInput(people.Text));
     }
 
     // ---- re-generate ----

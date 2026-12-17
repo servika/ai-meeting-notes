@@ -37,7 +37,7 @@ public sealed class MeetingStore(string meetingsFolder)
             title, date.ToString(DateFormat, CultureInfo.InvariantCulture),
             audioBase, durationSeconds, speakerCount, summary, transcript, appVersion,
             audioExt, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(title),
-            people: ReadPeople(title));
+            people: ReadPeople(title), source: ReadSource(title));
         File.WriteAllText(path, body);
         return path;
     }
@@ -50,6 +50,13 @@ public sealed class MeetingStore(string meetingsFolder)
     {
         var path = NotePath(title);
         return File.Exists(path) ? NoteFormat.ExistingPersonalNotes(File.ReadAllText(path)) : "";
+    }
+
+    /// <summary>The note's <c>source:</c> ("import" for an imported file, "" for a recording).</summary>
+    public string ReadSource(string title)
+    {
+        var path = NotePath(title);
+        return File.Exists(path) ? NoteFormat.FrontmatterValue("source", File.ReadAllText(path)) ?? "" : "";
     }
 
     /// <summary>The participants (<c>people:</c>) currently on disk for a meeting.</summary>
@@ -152,7 +159,7 @@ public sealed class MeetingStore(string meetingsFolder)
     /// forbidden on Windows (<c>/ \ : * ? " &lt; &gt; |</c>) with dashes and
     /// strips leading/trailing whitespace.
     /// </summary>
-    internal static string Sanitize(string name)
+    public static string Sanitize(string name)
     {
         var s = name;
         foreach (var c in new[] { '/', '\\', ':', '*', '?', '"', '<', '>', '|' })

@@ -343,6 +343,10 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 
 ## Completed
 
+- **Import an existing audio file** (macOS 0.43.0, Windows 0.10.0) - MP3/M4A/WAV/AAC/FLAC
+  become ordinary meetings (`source: import`, one `Speaker` track). Video files
+  (Zoom/Teams MP4) were left out on purpose; possible follow-up.
+
 - **Windows: personal notes + vocabulary hint** (Windows 0.8.0) - parity with macOS
   0.40.0 / 0.41.0: `## My notes` preserved on re-generate, written byte-identically,
   handed to the summary; vocabulary hint passed to whisper (`--prompt`) and to the

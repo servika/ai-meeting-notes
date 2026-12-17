@@ -51,6 +51,10 @@ public sealed class MeetingPipeline(
         // (spelling) and to the summary model (who took part).
         var people = store.ReadPeople(title);
         var hint = NoteFormat.WhisperHint(opts.VocabularyHint, people);
+        // An imported file is the whole meeting on one track: nobody on it is
+        // "You" or "Them", so its lines are "Speaker".
+        var imported = store.ReadSource(title) == NoteFormat.ImportSource;
+        var otherLabel = imported ? NoteFormat.ImportedSpeakerLabel : "Them";
 
         if (opts.Transcribe)
         {
@@ -61,7 +65,7 @@ public sealed class MeetingPipeline(
 
             progress?.Report(new(0.45, "Transcribing system audio…"));
             if (File.Exists(systemWav))
-                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, "Them", opts.Language, ct, hint));
+                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, otherLabel, opts.Language, ct, hint));
 
             progress?.Report(new(0.85, "Merging tracks…"));
             segments = Transcriber.RemoveCrossTrackEchoes(segments);
@@ -89,7 +93,7 @@ public sealed class MeetingPipeline(
                     summary = await summarizer.SummarizeAsync(
                         transcript, opts.SummaryPrompt, opts.Engine, ct, sumProgress,
                         notes: store.ReadPersonalNotes(title), vocabulary: opts.VocabularyHint,
-                        people: people);
+                        people: people, singleTrack: imported);
                     // Only credit a model that actually produced text.
                     if (summary.Length > 0) summaryModel = opts.Engine.Label;
                 }

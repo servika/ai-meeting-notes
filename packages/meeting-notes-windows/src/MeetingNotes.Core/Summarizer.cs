@@ -54,9 +54,10 @@ public sealed class Summarizer(HttpClient http)
     public async Task<string> SummarizeAsync(
         string transcript, string prompt, SummaryEngine engine,
         CancellationToken ct = default, IProgress<string>? progress = null,
-        string notes = "", string vocabulary = "", IReadOnlyList<string>? people = null)
+        string notes = "", string vocabulary = "", IReadOnlyList<string>? people = null,
+        bool singleTrack = false)
     {
-        var terms = Glossary(vocabulary, people);
+        var terms = Glossary(vocabulary, people, singleTrack);
         // Short/medium meetings: one pass.
         if (transcript.Length <= MapReduceThresholdChars)
         {
@@ -80,14 +81,21 @@ public sealed class Summarizer(HttpClient http)
     }
 
     /// <summary>Spelling guidance for the summary model, or "" when there's nothing to say.</summary>
-    internal static string Glossary(string vocabulary, IReadOnlyList<string>? people = null)
+    internal static string Glossary(string vocabulary, IReadOnlyList<string>? people = null, bool singleTrack = false)
     {
         var parts = new List<string>();
         if (people is { Count: > 0 }) parts.Add(ParticipantsLine(people));
+        if (singleTrack) parts.Add(SingleTrackLine);
         var v = vocabulary.Trim();
         if (v.Length > 0) parts.Add(VocabularyLine(v));
         return string.Join("\n\n", parts);
     }
+
+    /// <summary>An imported recording has no You/Them split - shared word for word with macOS.</summary>
+    internal const string SingleTrackLine =
+        "This is an imported recording with everyone on one track, so lines are labeled Speaker " +
+        "(or Speaker 1, Speaker 2, … when voices were told apart) rather than You / Them - the person " +
+        "who recorded it may be any of them.";
 
     /// <summary>Who took part - shared word for word with the macOS app.</summary>
     internal static string ParticipantsLine(IReadOnlyList<string> people) =>

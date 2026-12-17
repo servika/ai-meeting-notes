@@ -86,7 +86,9 @@ public sealed class StubSummaryServer : IDisposable
     {
         _cts.Cancel();
         try { _listener.Stop(); } catch { }
-        _listener.Close();
+        // On non-Windows runtimes Close() can throw "Address already in use" while
+        // other test classes bind ports in parallel - teardown only, safe to ignore.
+        try { _listener.Close(); } catch (HttpListenerException) { }
         _cts.Dispose();
     }
 }

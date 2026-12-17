@@ -33,7 +33,7 @@ final class RecordingController: ObservableObject {
 	private static let silenceLevel: Float = 0.02
 	/// Hard safety cap: never let a forgotten recording run past this.
 	private static let maxRecordingSeconds: TimeInterval = 4 * 3600
-	private var procStart: Date?
+	var procStart: Date?
 	/// First reliable (elapsed, progress) sample once processing is underway, used
 	/// to extrapolate "time left" from the live rate - accurate even on the first
 	/// run, before the per-model estimate has calibrated.
@@ -41,10 +41,10 @@ final class RecordingController: ObservableObject {
 	/// Estimated total processing time for the current run (seconds); the UI shows
 	/// it counting down. 0 = unknown.
 	private var estimatedTotal: TimeInterval = 0
-	private var cancelToken: CancelToken?
+	var cancelToken: CancelToken?
 	// Internal (not private) so the RecordingController+… extension files can use it.
 	let settings: AppSettings
-	private let store: MeetingStore
+	let store: MeetingStore
 
 	init(settings: AppSettings, store: MeetingStore) {
 		self.settings = settings
@@ -178,6 +178,8 @@ final class RecordingController: ObservableObject {
 			let content = (try? String(contentsOf: noteURL, encoding: .utf8)) ?? ""
 			let date = Self.frontmatterValue("date", in: content) ?? title
 			let audioBase = Self.frontmatterValue("audio", in: content) ?? "recordings/\(title)"
+			let source = Self.frontmatterValue("source", in: content) ?? ""
+			let imported = source == Self.importSource
 			// Audio may be the original WAV or a compressed M4A - use whichever exists.
 			let audioExt = ["wav", "m4a"].first { e in
 				FileManager.default.fileExists(atPath: meetingsDir.appendingPathComponent(audioBase + ".system." + e).path)
@@ -198,7 +200,7 @@ final class RecordingController: ObservableObject {
 			let estModel = self.settings.transcriptionModelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
 			self.beginEstimate(audioSeconds: Double(dur), model: estModel)
 			do {
-				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, people: Self.people(in: content), personalNotes: Self.existingPersonalNotes(in: content), cancel: token)
+				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, people: Self.people(in: content), personalNotes: Self.existingPersonalNotes(in: content), imported: imported, cancel: token)
 				// If this run's summary failed (e.g. an overloaded local model timed out),
 				// don't wipe the note's existing summary - keep it rather than overwrite it
 				// with nothing. The transcript is always refreshed.
@@ -222,7 +224,7 @@ final class RecordingController: ObservableObject {
 				let outTitle = outURL.deletingPathExtension().lastPathComponent
 				// Your own notes are carried across untouched - a re-generate replaces
 				// what the model wrote, never what you wrote.
-				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
+				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), source: source, personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
 				try note.write(to: outURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: Double(dur), model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				if let summaryError {
@@ -282,7 +284,7 @@ final class RecordingController: ObservableObject {
 
 	/// Transcribe both tracks (with weighted progress) and summarize. Runs on a
 	/// background queue; updates `progress`/`status` on the main queue.
-	private func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, people: [String] = [], personalNotes: String = "", cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
+	func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, people: [String] = [], personalNotes: String = "", imported: Bool = false, cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
 		let lang = settings.language.isEmpty ? "auto" : settings.language
 		// Experimental Parakeet engine when it's on and can read this language;
 		// whisper otherwise. Both return the same segments, so everything after
@@ -315,7 +317,11 @@ final class RecordingController: ObservableObject {
 				if r.usedWhisper { whisperHelped = true }
 				return r.segments
 			}
-			var them = try transcribeTrack(systemWav, "Them") { setProgress(0.05 + $0 * 0.45) }
+			// An imported file is the whole meeting on one track: nobody on it is
+			// "You" or "Them", so its lines are "Speaker" (Speaker 1, 2… when voices
+			// are told apart).
+			let otherLabel = imported ? Self.importedSpeakerLabel : "Them"
+			var them = try transcribeTrack(systemWav, otherLabel) { setProgress(0.05 + $0 * 0.45) }
 			let you = try transcribeTrack(micWav, "You") { setProgress(0.50 + $0 * 0.38) }
 			if whisperHelped { usedModel += " + " + Self.modelDisplayName(whisperModel) }
 
@@ -326,7 +332,7 @@ final class RecordingController: ObservableObject {
 				DispatchQueue.main.async { self.status = "Identifying speakers…"; self.progress = 0.90 }
 				do {
 					let spans = try Diarizer.diarize(wavPath: systemWav, speakerCount: speakerCount, cancel: cancel, log: { _ in })
-					them = Diarizer.relabel(them, using: spans)
+					them = Diarizer.relabel(them, using: spans, prefix: otherLabel)
 				} catch is CancelledError {
 					throw CancelledError()
 				} catch {
@@ -352,7 +358,7 @@ final class RecordingController: ObservableObject {
 			DispatchQueue.main.async { self.status = "Summarizing…"; self.progress = 0.92 }
 			let prompt = settings.currentPrompt().replacingOccurrences(of: "{{language}}", with: Self.languageName(lang))
 			do {
-				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, vocabulary: vocabulary, people: people,
+				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, vocabulary: vocabulary, people: people, singleTrack: imported,
 					transliterated: useParakeet, prompt: prompt, engine: engine)
 				if summary.isEmpty { summaryError = "the model returned an empty summary" }
 				// Only claim a model when it actually produced a summary - an empty or
@@ -474,7 +480,7 @@ final class RecordingController: ObservableObject {
 	/// The `## My notes` currently on disk for a meeting - re-read at write time
 	/// rather than captured up front, so notes added (in the app or in Obsidian)
 	/// while a minutes-long run is going aren't overwritten by the finished note.
-	private func personalNotes(at url: URL) -> String {
+	func personalNotes(at url: URL) -> String {
 		Self.existingPersonalNotes(in: (try? String(contentsOf: url, encoding: .utf8)) ?? "")
 	}
 
@@ -487,7 +493,7 @@ final class RecordingController: ObservableObject {
 		return name
 	}
 
-	private func finish(status: String) {
+	func finish(status: String) {
 		DispatchQueue.main.async {
 			self.busy = false
 			self.progress = 1
@@ -523,9 +529,11 @@ final class RecordingController: ObservableObject {
 	/// the audio was deleted after transcription.
 	/// Internal rather than private so the tests can pin the note format (it has to
 	/// stay byte-compatible with the Windows app - see NOTE-FORMAT.md).
-	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, people: [String] = [], personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
+	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, people: [String] = [], source: String = "", personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
 		let audioName = (audioBase as NSString).lastPathComponent
 		var s = "---\ntype: meeting\ntags: [meeting]\ndate: \(date)\naudio: \(audioBase)\n"
+		// Where the audio came from when it wasn't recorded here (`import`).
+		if !source.isEmpty { s += "source: \(source)\n" }
 		if durationSeconds > 0 { s += "duration: \(durationSeconds)\n" }
 		if speakerCount >= 2 { s += "speakers: \(speakerCount)\n" }
 		// Who took part, as the user listed them (never generated).
@@ -548,7 +556,10 @@ final class RecordingController: ObservableObject {
 		// Embed the audio so Obsidian shows inline players. The app hides this
 		// section (it has its own access to the recordings).
 		s += "\n## Audio\n\n"
-		if let ext = audioExt {
+		if let ext = audioExt, source == importSource {
+			// An imported file is one mixed track, stored as the system track.
+			s += "**Recording**\n\n![[\(audioName).system.\(ext)]]\n"
+		} else if let ext = audioExt {
 			s += "**You (microphone)**\n\n![[\(audioName).mic.\(ext)]]\n\n"
 			s += "**Them (system audio)**\n\n![[\(audioName).system.\(ext)]]\n"
 		} else {
@@ -669,7 +680,7 @@ final class RecordingController: ObservableObject {
 		stop()
 	}
 
-	private func startElapsedTimer() {
+	func startElapsedTimer() {
 		procStart = Date()
 		progressAnchor = nil
 		elapsed = "0s"
@@ -710,7 +721,7 @@ final class RecordingController: ObservableObject {
 
 	/// Set the up-front estimate from the audio length and the model's learned
 	/// (or seeded) end-to-end processing rate.
-	private func beginEstimate(audioSeconds: Double, model: String) {
+	func beginEstimate(audioSeconds: Double, model: String) {
 		let est = audioSeconds * Self.processingRate(forModel: model)
 		DispatchQueue.main.async { self.estimatedTotal = est }
 	}

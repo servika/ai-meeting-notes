@@ -28,11 +28,14 @@ public static class NoteFormat
         string model = "",
         string summaryModel = "",
         string personalNotes = "",
-        IReadOnlyList<string>? people = null)
+        IReadOnlyList<string>? people = null,
+        string source = "")
     {
         var audioName = LastPathComponent(audioBase);
 
         var s = "---\ntype: meeting\ntags: [meeting]\ndate: " + date + "\naudio: " + audioBase + "\n";
+        // Where the audio came from when it wasn't recorded here ("import").
+        if (source.Length > 0) s += "source: " + source + "\n";
         if (durationSeconds > 0) s += "duration: " + durationSeconds + "\n";
         if (speakerCount >= 2) s += "speakers: " + speakerCount + "\n";
         // Who took part, as the user listed them (never generated).
@@ -49,17 +52,24 @@ public static class NoteFormat
         if (mine.Length > 0) s += PersonalNotesHeading + "\n\n" + mine + "\n\n";
         if (!string.IsNullOrEmpty(summary)) s += summary + "\n\n";
         s += "## Transcript\n\n" + (string.IsNullOrEmpty(transcript) ? "_(no speech detected)_" : transcript) + "\n";
-        s += "\n## Audio\n\n";
-        if (audioExt is not null)
-        {
-            s += "**You (microphone)**\n\n![[" + audioName + ".mic." + audioExt + "]]\n\n";
-            s += "**Them (system audio)**\n\n![[" + audioName + ".system." + audioExt + "]]\n";
-        }
-        else
-        {
-            s += "_Audio removed after transcription to save space._\n";
-        }
+        s += "\n## Audio\n\n" + AudioSectionBody(audioName, audioExt, source == ImportSource);
         return s;
+    }
+
+    /// <summary><c>source:</c> value of a meeting imported from an audio file.</summary>
+    public const string ImportSource = "import";
+
+    /// <summary>Transcript label for an imported (single-track) recording.</summary>
+    public const string ImportedSpeakerLabel = "Speaker";
+
+    /// <summary>The "## Audio" body: two embeds, one for an import, or the removed note.</summary>
+    private static string AudioSectionBody(string audioName, string? audioExt, bool imported)
+    {
+        if (audioExt is null) return "_Audio removed after transcription to save space._\n";
+        // An imported file is one mixed track, stored as the system track.
+        if (imported) return "**Recording**\n\n![[" + audioName + ".system." + audioExt + "]]\n";
+        return "**You (microphone)**\n\n![[" + audioName + ".mic." + audioExt + "]]\n\n" +
+            "**Them (system audio)**\n\n![[" + audioName + ".system." + audioExt + "]]\n";
     }
 
     /// <summary>
@@ -95,17 +105,8 @@ public static class NoteFormat
         var idx = content.IndexOf(marker, StringComparison.Ordinal);
         if (idx < 0) return content;
         var head = content[..(idx + marker.Length)];
-        var body = "\n";
-        if (audioExt is not null)
-        {
-            body += "**You (microphone)**\n\n![[" + audioName + ".mic." + audioExt + "]]\n\n";
-            body += "**Them (system audio)**\n\n![[" + audioName + ".system." + audioExt + "]]\n";
-        }
-        else
-        {
-            body += "_Audio removed after transcription to save space._\n";
-        }
-        return head + body;
+        var imported = FrontmatterValue("source", content) == ImportSource;
+        return head + "\n" + AudioSectionBody(audioName, audioExt, imported);
     }
 
     /// <summary>

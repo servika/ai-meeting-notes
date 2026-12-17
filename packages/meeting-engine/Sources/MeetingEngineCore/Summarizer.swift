@@ -61,9 +61,9 @@ public enum Summarizer {
 	///
 	/// `people` are the participants the user listed; the model gets them as who
 	/// took part (the transcript only says You / Them / Speaker N) and as spellings.
-	public static func summarize(transcript: String, notes: String = "", vocabulary: String = "", people: [String] = [], transliterated: Bool = false,
+	public static func summarize(transcript: String, notes: String = "", vocabulary: String = "", people: [String] = [], singleTrack: Bool = false, transliterated: Bool = false,
 		prompt: String, engine: SummaryEngine) throws -> String {
-		let terms = glossary(vocabulary: vocabulary, people: people, transliterated: transliterated)
+		let terms = glossary(vocabulary: vocabulary, people: people, singleTrack: singleTrack, transliterated: transliterated)
 		// Short/medium meetings: one pass (fast).
 		if transcript.count <= mapReduceThresholdChars {
 			return try run(fill(prompt, with: withGlossary(withNotes(transcript, notes), terms)), engine: engine, keepAlive: 0)
@@ -84,11 +84,14 @@ public enum Summarizer {
 
 	/// Spelling guidance for the summary model, or "" when there's nothing to say.
 	/// Internal rather than private so the tests can exercise it directly.
-	static func glossary(vocabulary: String, people: [String] = [], transliterated: Bool) -> String {
+	static func glossary(vocabulary: String, people: [String] = [], singleTrack: Bool = false, transliterated: Bool) -> String {
 		let v = vocabulary.trimmingCharacters(in: .whitespacesAndNewlines)
 		var lines: [String] = []
 		if !people.isEmpty {
 			lines.append(participantsLine(people))
+		}
+		if singleTrack {
+			lines.append(singleTrackLine)
 		}
 		if !v.isEmpty {
 			lines.append("The transcript comes from speech recognition, which often misspells names and terms (by ear, or in the wrong alphabet). The person recording gave these as the correct spellings - wherever the transcript has something that sounds like one of them, use this spelling in your output:")
@@ -104,6 +107,9 @@ public enum Summarizer {
 	static func participantsLine(_ people: [String]) -> String {
 		"These people took part in the meeting (listed by the person recording): \(people.joined(separator: ", ")). The transcript labels speakers only as You / Them (or Speaker N), so use these names where the transcript makes clear who is speaking, and spell them exactly this way."
 	}
+
+	/// An imported recording has no You/Them split - shared word for word with Windows.
+	static let singleTrackLine = "This is an imported recording with everyone on one track, so lines are labeled Speaker (or Speaker 1, Speaker 2, … when voices were told apart) rather than You / Them - the person who recorded it may be any of them."
 
 	/// Append the spelling guidance (if any) after the text handed to the model.
 	static func withGlossary(_ text: String, _ glossary: String) -> String {

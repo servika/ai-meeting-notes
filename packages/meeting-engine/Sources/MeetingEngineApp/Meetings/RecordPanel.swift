@@ -8,6 +8,8 @@ struct RecordPanel: View {
 	/// The personal note being typed during a live recording (sent on ⏎).
 	@State private var noteDraft = ""
 	@FocusState private var noteFieldFocused: Bool
+	/// The import form, once a file has been picked.
+	@State private var importRequest: RecordingController.ImportRequest?
 
 	/// Title of the meeting currently being processed (derived from its note path).
 	private var activeTitle: String? {
@@ -73,6 +75,17 @@ struct RecordPanel: View {
 			.disabled(controller.busy || (settings.meetingsDirURL == nil && !controller.isRecording))
 			.help(settings.meetingsDirURL == nil ? "Choose a notes folder in Settings first" : "")
 
+			// Add a meeting from an existing audio file instead of recording one.
+			if !controller.isRecording {
+				Button(action: pickImport) {
+					Label("Import Audio…", systemImage: "square.and.arrow.down")
+						.frame(maxWidth: .infinity)
+				}
+				.controlSize(.regular)
+				.disabled(controller.busy || settings.meetingsDirURL == nil)
+				.help("Transcribe and summarize an existing recording (MP3, M4A, WAV, AAC, FLAC) - ⌘O")
+			}
+
 			// Jot something down mid-meeting: it lands in the note under "My notes",
 			// stamped with the time it was written, and the summary takes it into
 			// account. Only while recording - afterwards the meeting's Notes tab is
@@ -134,6 +147,18 @@ struct RecordPanel: View {
 		// in the field - you're in your meeting app, not in ours, when you need it.
 		.onReceive(NotificationCenter.default.publisher(for: .focusPersonalNote)) { _ in
 			if controller.isRecording { noteFieldFocused = true }
+		}
+		.onReceive(NotificationCenter.default.publisher(for: .importAudio)) { _ in pickImport() }
+		.sheet(item: $importRequest) { request in
+			ImportAudioSheet(request: request) { controller.importAudio($0) }
+				.environmentObject(settings)
+		}
+	}
+
+	private func pickImport() {
+		guard !controller.isRecording, !controller.busy, settings.meetingsDirURL != nil else { return }
+		if let url = chooseAudioFileToImport() {
+			importRequest = RecordingController.importRequest(for: url)
 		}
 	}
 

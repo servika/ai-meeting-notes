@@ -14,6 +14,22 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.43.0] - 2026-12-17
+
+#### Added
+- **Import an existing audio file.** **Import Audio…** under the Record button
+  (or File → Import Audio…, ⌘O) takes an MP3, M4A, WAV, AAC or FLAC file. A short
+  form - pre-filled from the file - sets the title, the date and time (the file's
+  creation time, so an old recording lands in the right place in the list), the
+  language and the participants. The file is copied into your notes folder as
+  16 kHz WAV and processed like a recording; the original is never touched. The
+  meeting then works like any other: re-generate, trim, the player, My notes,
+  participants, and the audio-retention setting.
+  An imported file is one mixed track, so its transcript lines are **Speaker**
+  (Speaker 1, 2, … with speaker recognition on) instead of You / Them, the note is
+  marked `source: import`, and the summary model is told so. See
+  [NOTE-FORMAT.md](NOTE-FORMAT.md).
+
 ### [0.42.0] - 2026-12-17
 
 #### Added
@@ -869,6 +885,20 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.10.0] - 2026-12-17
+
+#### Added
+- **Import an existing audio file** - same as macOS 0.43.0: **Import audio…**
+  under the Record button, in the tray menu, or Ctrl+O; MP3, M4A, WAV, AAC, FLAC
+  decoded with Media Foundation; the same short form (title, date and time,
+  language, participants); byte-identical notes (`source: import`, **Speaker**
+  lines, one **Recording** embed). The audio-retention setting applies as usual.
+
+#### Fixed (tests)
+- The integration suite's stub summary server no longer fails at random on
+  macOS/Linux when test classes run in parallel (`HttpListener.Close` threw
+  "Address already in use" during teardown).
 
 ### [0.9.0] - 2026-12-17
 

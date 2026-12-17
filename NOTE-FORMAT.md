@@ -81,6 +81,7 @@ app_version: 0.1.0
 | `tags` | yes | `[meeting]`. |
 | `date` | yes | Recording start, `yyyy-MM-dd HH-mm-ss`. Used for stable ordering. |
 | `audio` | yes | Vault-relative stem of the two audio tracks (no extension). |
+| `source` | if imported | `import` when the meeting was made from an existing audio file rather than recorded. The file is stored as the `.system` track only (no `.mic`), transcript lines are `Speaker` (no You/Them split), and the Audio section embeds that one track under **Recording**. |
 | `duration` | if > 0 | Recording length in seconds. |
 | `speakers` | if ≥ 2 | Fixed remote-speaker count (diarization); absent means auto. |
 | `people` | if listed | Participants, as *you* listed them (never generated). A YAML block list (`people:` then `  - Name` lines) - the shape Obsidian's Properties editor writes; a name is double-quoted only when plain YAML would be ambiguous (`,` `:` `#` brackets, quotes, a leading `-`/`?`, a number or `yes`/`no`/`null`…). Readers also accept an inline list (`people: [A, "B, C"]`) or a single name. Re-generate carries it across; the names are added to whisper's prompt and given to the summary model. |
@@ -108,9 +109,10 @@ identically so notes stay byte-comparable.
   default is *Short summary / Summary / Topics discussed / Action items*.
 - **`## Transcript`** - lines are `[m:ss] **Speaker:** text`. Speakers are
   **You** (your mic) and **Them** (system audio); with diarization on, the system
-  side may split into `Them 1`, `Them 2`, … If there's no speech: `_(no speech
-  detected)_`.
-- **`## Audio`** - embeds the two tracks with Obsidian's `![[…]]` syntax so they
+  side may split into `Them 1`, `Them 2`, … An imported file (`source: import`)
+  is one mixed track, so its lines are **Speaker** (`Speaker 1`, `Speaker 2`, …
+  with diarization). If there's no speech: `_(no speech detected)_`.
+- **`## Audio`** - embeds the two tracks (one, under `**Recording**`, for an import) with Obsidian's `![[…]]` syntax so they
   render as inline players *if* you're in Obsidian. In any other editor these are
   just links to the `.wav` files. The app hides this section in its own UI (it has
   direct access to the recordings).

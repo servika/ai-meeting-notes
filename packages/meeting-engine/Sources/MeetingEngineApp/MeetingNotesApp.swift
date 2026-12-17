@@ -64,6 +64,13 @@ struct MeetingNotesApp: App {
 						if on { calendar.requestAccess() }
 					}
 		}
+		.commands {
+			CommandGroup(after: .newItem) {
+				Button("Import Audio…") { NotificationCenter.default.post(name: .importAudio, object: nil) }
+					.keyboardShortcut("o")
+					.disabled(controller.isRecording || controller.busy)
+			}
+		}
 		Settings {
 			SettingsView().environmentObject(settings).environmentObject(updates)
 		}
