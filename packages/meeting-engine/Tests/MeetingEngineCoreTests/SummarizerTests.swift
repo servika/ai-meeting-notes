@@ -129,4 +129,10 @@ final class SummarizerEngineGuardTests: XCTestCase {
 		XCTAssertNotEqual(state, .running(models: []))
 		XCTAssertTrue(Ollama.installedModels(url: "http://127.0.0.1:1").isEmpty)
 	}
+
+	func testSummaryGlossaryNamesTheParticipants() {
+		let g = Summarizer.glossary(vocabulary: "", people: ["Alice", "Bob"], transliterated: false)
+		XCTAssertTrue(g.hasPrefix("These people took part in the meeting (listed by the person recording): Alice, Bob."))
+		XCTAssertEqual(Summarizer.glossary(vocabulary: "", people: [], transliterated: false), "")
+	}
 }

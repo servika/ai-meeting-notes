@@ -47,16 +47,21 @@ public sealed class MeetingPipeline(
         // run to completion and write a note after a cancellation.
         ct.ThrowIfCancellationRequested();
 
+        // Participants listed on the note: their names go into whisper's prompt
+        // (spelling) and to the summary model (who took part).
+        var people = store.ReadPeople(title);
+        var hint = NoteFormat.WhisperHint(opts.VocabularyHint, people);
+
         if (opts.Transcribe)
         {
             progress?.Report(new(0.05, "Transcribing microphone…"));
             var segments = new List<TranscriptSegment>();
             if (File.Exists(micWav))
-                segments.AddRange(await transcriber.TranscribeAsync(micWav, opts.WhisperModelPath, "You", opts.Language, ct, opts.VocabularyHint));
+                segments.AddRange(await transcriber.TranscribeAsync(micWav, opts.WhisperModelPath, "You", opts.Language, ct, hint));
 
             progress?.Report(new(0.45, "Transcribing system audio…"));
             if (File.Exists(systemWav))
-                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, "Them", opts.Language, ct, opts.VocabularyHint));
+                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, "Them", opts.Language, ct, hint));
 
             progress?.Report(new(0.85, "Merging tracks…"));
             segments = Transcriber.RemoveCrossTrackEchoes(segments);
@@ -83,7 +88,8 @@ public sealed class MeetingPipeline(
                     // disk, handed to the model as their own emphasis.
                     summary = await summarizer.SummarizeAsync(
                         transcript, opts.SummaryPrompt, opts.Engine, ct, sumProgress,
-                        notes: store.ReadPersonalNotes(title), vocabulary: opts.VocabularyHint);
+                        notes: store.ReadPersonalNotes(title), vocabulary: opts.VocabularyHint,
+                        people: people);
                     // Only credit a model that actually produced text.
                     if (summary.Length > 0) summaryModel = opts.Engine.Label;
                 }

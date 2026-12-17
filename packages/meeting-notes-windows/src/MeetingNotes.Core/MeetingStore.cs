@@ -36,7 +36,8 @@ public sealed class MeetingStore(string meetingsFolder)
         var body = NoteFormat.BuildNote(
             title, date.ToString(DateFormat, CultureInfo.InvariantCulture),
             audioBase, durationSeconds, speakerCount, summary, transcript, appVersion,
-            audioExt, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(title));
+            audioExt, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(title),
+            people: ReadPeople(title));
         File.WriteAllText(path, body);
         return path;
     }
@@ -49,6 +50,24 @@ public sealed class MeetingStore(string meetingsFolder)
     {
         var path = NotePath(title);
         return File.Exists(path) ? NoteFormat.ExistingPersonalNotes(File.ReadAllText(path)) : "";
+    }
+
+    /// <summary>The participants (<c>people:</c>) currently on disk for a meeting.</summary>
+    public List<string> ReadPeople(string title)
+    {
+        var path = NotePath(title);
+        return File.Exists(path) ? NoteFormat.People(File.ReadAllText(path)) : [];
+    }
+
+    /// <summary>Write a meeting's participants into its <c>people:</c> frontmatter. False when unchanged.</summary>
+    public static bool SavePeople(string notePath, IEnumerable<string> people)
+    {
+        if (!File.Exists(notePath)) return false;
+        var content = File.ReadAllText(notePath);
+        var updated = NoteFormat.WithPeople(content, people);
+        if (updated == content) return false;
+        File.WriteAllText(notePath, updated);
+        return true;
     }
 
     /// <summary>

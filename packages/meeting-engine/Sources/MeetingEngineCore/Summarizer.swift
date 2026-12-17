@@ -58,9 +58,12 @@ public enum Summarizer {
 	/// correct spellings to use. `transliterated` says the transcript may carry
 	/// English terms spelled out in Cyrillic (Parakeet does that), so the model
 	/// writes them back in their original form.
-	public static func summarize(transcript: String, notes: String = "", vocabulary: String = "", transliterated: Bool = false,
+	///
+	/// `people` are the participants the user listed; the model gets them as who
+	/// took part (the transcript only says You / Them / Speaker N) and as spellings.
+	public static func summarize(transcript: String, notes: String = "", vocabulary: String = "", people: [String] = [], transliterated: Bool = false,
 		prompt: String, engine: SummaryEngine) throws -> String {
-		let terms = glossary(vocabulary: vocabulary, transliterated: transliterated)
+		let terms = glossary(vocabulary: vocabulary, people: people, transliterated: transliterated)
 		// Short/medium meetings: one pass (fast).
 		if transcript.count <= mapReduceThresholdChars {
 			return try run(fill(prompt, with: withGlossary(withNotes(transcript, notes), terms)), engine: engine, keepAlive: 0)
@@ -81,9 +84,12 @@ public enum Summarizer {
 
 	/// Spelling guidance for the summary model, or "" when there's nothing to say.
 	/// Internal rather than private so the tests can exercise it directly.
-	static func glossary(vocabulary: String, transliterated: Bool) -> String {
+	static func glossary(vocabulary: String, people: [String] = [], transliterated: Bool) -> String {
 		let v = vocabulary.trimmingCharacters(in: .whitespacesAndNewlines)
 		var lines: [String] = []
+		if !people.isEmpty {
+			lines.append(participantsLine(people))
+		}
 		if !v.isEmpty {
 			lines.append("The transcript comes from speech recognition, which often misspells names and terms (by ear, or in the wrong alphabet). The person recording gave these as the correct spellings - wherever the transcript has something that sounds like one of them, use this spelling in your output:")
 			lines.append(v)
@@ -92,6 +98,11 @@ public enum Summarizer {
 			lines.append("English words and abbreviations inside non-English speech may appear spelled out phonetically in Cyrillic (e.g. \"піродії\" for PRD, \"стейкхолдер\" for stakeholder, \"стинделон\" for standalone). Write such terms in their usual original form.")
 		}
 		return lines.joined(separator: "\n\n")
+	}
+
+	/// Who took part - shared word for word with the Windows app.
+	static func participantsLine(_ people: [String]) -> String {
+		"These people took part in the meeting (listed by the person recording): \(people.joined(separator: ", ")). The transcript labels speakers only as You / Them (or Speaker N), so use these names where the transcript makes clear who is speaking, and spell them exactly this way."
 	}
 
 	/// Append the spelling guidance (if any) after the text handed to the model.

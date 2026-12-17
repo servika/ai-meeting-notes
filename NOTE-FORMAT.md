@@ -30,6 +30,9 @@ date: 2026-06-24 09-30-00
 audio: recordings/Meeting 2026-06-24 09-30-00
 duration: 1800
 speakers: 3
+people:
+  - Alice
+  - Bob Smith
 model: ggml-large-v3-turbo.bin
 summary_model: ollama/llama3.1:8b
 app_version: 0.1.0
@@ -80,6 +83,7 @@ app_version: 0.1.0
 | `audio` | yes | Vault-relative stem of the two audio tracks (no extension). |
 | `duration` | if > 0 | Recording length in seconds. |
 | `speakers` | if ≥ 2 | Fixed remote-speaker count (diarization); absent means auto. |
+| `people` | if listed | Participants, as *you* listed them (never generated). A YAML block list (`people:` then `  - Name` lines) - the shape Obsidian's Properties editor writes; a name is double-quoted only when plain YAML would be ambiguous (`,` `:` `#` brackets, quotes, a leading `-`/`?`, a number or `yes`/`no`/`null`…). Readers also accept an inline list (`people: [A, "B, C"]`) or a single name. Re-generate carries it across; the names are added to whisper's prompt and given to the summary model. |
 | `model` | if known | The speech-to-text model that produced the transcript (a whisper model, or `parakeet-tdt-0.6b-v3-q8_0` with the experimental Parakeet engine - `parakeet-tdt-0.6b-v3-q8_0 + large-v3` when whisper re-read the parts Parakeet was unsure of), so a garbled transcript is traceable to the model used. |
 | `summary_model` | if summarized | Engine + model that wrote the summary, as `provider/model` (e.g. `ollama/llama3.1:8b`, `claude/claude-opus-4-8`). Absent when there's no summary. Never contains an API key. On a re-generate whose summary failed, the note keeps the previous summary *and* this value. |
 | `app_version` | yes | App version that produced the note. |

@@ -54,9 +54,9 @@ public sealed class Summarizer(HttpClient http)
     public async Task<string> SummarizeAsync(
         string transcript, string prompt, SummaryEngine engine,
         CancellationToken ct = default, IProgress<string>? progress = null,
-        string notes = "", string vocabulary = "")
+        string notes = "", string vocabulary = "", IReadOnlyList<string>? people = null)
     {
-        var terms = Glossary(vocabulary);
+        var terms = Glossary(vocabulary, people);
         // Short/medium meetings: one pass.
         if (transcript.Length <= MapReduceThresholdChars)
         {
@@ -80,10 +80,23 @@ public sealed class Summarizer(HttpClient http)
     }
 
     /// <summary>Spelling guidance for the summary model, or "" when there's nothing to say.</summary>
-    internal static string Glossary(string vocabulary)
+    internal static string Glossary(string vocabulary, IReadOnlyList<string>? people = null)
     {
+        var parts = new List<string>();
+        if (people is { Count: > 0 }) parts.Add(ParticipantsLine(people));
         var v = vocabulary.Trim();
-        if (v.Length == 0) return "";
+        if (v.Length > 0) parts.Add(VocabularyLine(v));
+        return string.Join("\n\n", parts);
+    }
+
+    /// <summary>Who took part - shared word for word with the macOS app.</summary>
+    internal static string ParticipantsLine(IReadOnlyList<string> people) =>
+        "These people took part in the meeting (listed by the person recording): " + string.Join(", ", people) +
+        ". The transcript labels speakers only as You / Them (or Speaker N), so use these names where the " +
+        "transcript makes clear who is speaking, and spell them exactly this way.";
+
+    private static string VocabularyLine(string v)
+    {
         return "The transcript comes from speech recognition, which often misspells names and terms " +
             "(by ear, or in the wrong alphabet). The person recording gave these as the correct spellings - " +
             "wherever the transcript has something that sounds like one of them, use this spelling in your output:" +

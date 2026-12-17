@@ -417,6 +417,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         StatusText.Text = "Recording…";
         _personalNoteCount = 0;
         PersonalNoteBox.Text = "";
+        RecordPeopleBox.Text = "";
         PersonalNoteCount.Text = "";
         PersonalNotePanel.Visibility = Visibility.Visible;
         StartAutoStopWatchdog();
@@ -445,6 +446,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         StopAutoStopWatchdog();
         RecordButton.IsEnabled = false;
+        SaveRecordingPeople();   // typed but never confirmed with Enter
         PersonalNotePanel.Visibility = Visibility.Collapsed;
         StatusText.Text = "Stopping…";
         try
@@ -500,13 +502,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (text.Length == 0) return;
         try
         {
-            var store = new MeetingStore(VaultBox.Text);
-            var path = store.NotePath(_recordTitle);
+            var path = new MeetingStore(VaultBox.Text).NotePath(_recordTitle);
             var created = !File.Exists(path);
-            var date = _recordStart.ToString("yyyy-MM-dd HH-mm-ss");
             NoteFormat.AppendPersonalNote(path, text, (DateTime.Now - _recordStart).TotalSeconds,
-                () => NoteFormat.BuildNote(_recordTitle, date, _audioBase, 0, 0, "",
-                    "_Recording in progress…_", AppVersion));
+                RecordingStub);
             _personalNoteCount++;
             PersonalNoteBox.Text = "";
             PersonalNoteCount.Text = _personalNoteCount == 1 ? "1 note added" : $"{_personalNoteCount} notes added";
@@ -518,6 +517,67 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             DiagnosticLog.Exception("notes: append", ex);
             StatusText.Text = "Couldn't save the note: " + ex.Message;
         }
+    }
+
+    // The note for the meeting being recorded, before the pipeline writes it.
+    private string RecordingStub() => NoteFormat.BuildNote(
+        _recordTitle, _recordStart.ToString("yyyy-MM-dd HH-mm-ss"), _audioBase, 0, 0, "",
+        "_Recording in progress…_", AppVersion);
+
+    // ---- participants ----
+
+    private void OnRecordPeopleKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        SaveRecordingPeople();
+    }
+
+    private void OnRecordPeopleLostFocus(object sender, RoutedEventArgs e) => SaveRecordingPeople();
+
+    // Participants typed while recording go straight into the note's people:
+    // (creating the note if no personal note has yet), so the pipeline picks them
+    // up for whisper's prompt and the summary.
+    private void SaveRecordingPeople()
+    {
+        if (!_recording || string.IsNullOrWhiteSpace(VaultBox.Text)) return;
+        var people = NoteFormat.ParsePeopleInput(RecordPeopleBox.Text);
+        try
+        {
+            var path = new MeetingStore(VaultBox.Text).NotePath(_recordTitle);
+            var created = !File.Exists(path);
+            if (created && people.Count == 0) return;
+            if (created) File.WriteAllText(path, RecordingStub());
+            MeetingStore.SavePeople(path, people);
+            RecordPeopleBox.Text = string.Join(", ", people);
+            if (created) { RefreshMeetings(); SelectMeetingByTitle(_recordTitle); }
+            else if (SelectedMeeting()?.Path == path) ReloadSelectedMeeting();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Exception("people: save", ex);
+            StatusText.Text = "Couldn't save participants: " + ex.Message;
+        }
+    }
+
+    private void OnPeopleKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        OnSavePeople(sender, e);
+    }
+
+    private void OnSavePeople(object sender, RoutedEventArgs e)
+    {
+        if (SelectedMeeting() is not { } m) return;
+        try
+        {
+            var people = NoteFormat.ParsePeopleInput(PeopleBox.Text);
+            StatusText.Text = MeetingStore.SavePeople(m.Path, people) ? "Participants saved." : "No changes.";
+            if (_recording && m.Title == _recordTitle) RecordPeopleBox.Text = string.Join(", ", people);
+            ReloadSelectedMeeting();
+        }
+        catch (Exception ex) { StatusText.Text = "Couldn't save participants: " + ex.Message; }
     }
 
     private void OnSaveMyNotes(object sender, RoutedEventArgs e)
@@ -913,6 +973,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             SummaryBox.Text = NoteFormat.ExtractSummary(_currentNoteContent);
             TranscriptBox.Text = NoteFormat.ExtractTranscript(_currentNoteContent);
             MyNotesBox.Text = NoteFormat.ExistingPersonalNotes(_currentNoteContent);
+            PeopleBox.Text = string.Join(", ", NoteFormat.People(_currentNoteContent));
 
             // Duration
             DurationLabel.Text = m.DurationSeconds > 0 ? $"Duration: {FormatTime(m.DurationSeconds)}" : "";
@@ -945,6 +1006,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         SummaryBox.Text = "";
         TranscriptBox.Text = "";
         MyNotesBox.Text = "";
+        PeopleBox.Text = "";
         DurationLabel.Text = "";
         DetailTitle.Text = "";
         DetailContent.Visibility = Visibility.Collapsed;

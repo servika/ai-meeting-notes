@@ -80,6 +80,16 @@ final class MeetingStore: ObservableObject {
 		reload(folder: meeting.url.deletingLastPathComponent())
 	}
 
+	/// Write the meeting's participants into its `people:` frontmatter, leaving
+	/// the rest of the note untouched.
+	func savePeople(_ people: [String], for meeting: Meeting) {
+		guard let content = try? String(contentsOf: meeting.url, encoding: .utf8) else { return }
+		let updated = RecordingController.noteWithPeople(content, people)
+		guard updated != content else { return }
+		try? updated.write(to: meeting.url, atomically: true, encoding: .utf8)
+		reload(folder: meeting.url.deletingLastPathComponent())
+	}
+
 	/// Rename a meeting note's file. Audio stays linked via the note's frontmatter.
 	/// Returns the renamed Meeting (for reselection), or nil on no-op/failure.
 	@discardableResult

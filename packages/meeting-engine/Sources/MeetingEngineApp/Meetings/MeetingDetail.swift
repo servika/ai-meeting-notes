@@ -15,6 +15,8 @@ struct MeetingDetail: View {
 	let onCancel: () -> Void
 	/// Persist the meeting's `## My notes` section (the user's own notes).
 	let onSaveNotes: (String) -> Void
+	/// Persist the meeting's participants (`people:` frontmatter).
+	let onSavePeople: ([String]) -> Void
 	@EnvironmentObject var settings: AppSettings
 	@Environment(\.openWindow) private var openWindow
 
@@ -36,6 +38,9 @@ struct MeetingDetail: View {
 	/// two differ exactly while there are unsaved edits.
 	@State private var notesDraft = ""
 	@State private var savedNotes = ""
+	/// Participants as typed (comma-separated), and what's on disk.
+	@State private var peopleDraft = ""
+	@State private var savedPeople: [String] = []
 	@StateObject private var player = MeetingAudioPlayer()
 
 	/// The meeting's playable tracks (mic + system), preferring the uncompressed
@@ -115,6 +120,9 @@ struct MeetingDetail: View {
 					.font(.caption).foregroundStyle(.secondary)
 					.padding(.horizontal, 20).padding(.bottom, 8)
 			}
+
+			participantsRow
+				.padding(.horizontal, 20).padding(.bottom, 8)
 
 			// Listen to the meeting: both tracks mixed into one transport.
 			if !audioURLs.isEmpty {
@@ -203,14 +211,15 @@ struct MeetingDetail: View {
 			// Keep the editor in step with the file (a note added from the record
 			// panel, a re-generate) - but never overwrite edits you haven't saved.
 			if notesDraft.trimmingCharacters(in: .whitespacesAndNewlines) == savedNotes { seedNotes() }
+			if !peopleChanged { seedPeople() }
 		}
 		.onAppear {
-			titleField = meeting.title; speakerCount = meeting.speakerCount; seedNotes()
+			titleField = meeting.title; speakerCount = meeting.speakerCount; seedNotes(); seedPeople()
 			let urls = audioURLs
 			Task { await player.load(urls: urls) }
 		}
 		.onChange(of: meeting.id) {
-			titleField = meeting.title; speakerCount = meeting.speakerCount; seedNotes()
+			titleField = meeting.title; speakerCount = meeting.speakerCount; seedNotes(); seedPeople()
 			let urls = audioURLs
 			Task { await player.load(urls: urls) }
 		}
@@ -250,6 +259,38 @@ struct MeetingDetail: View {
 			}
 		}
 		.padding(20)
+	}
+
+	/// Who took part: a comma-separated field saved into the note's `people:`
+	/// frontmatter. Return or Save writes it; nothing generated ever overwrites it.
+	@ViewBuilder private var participantsRow: some View {
+		HStack(spacing: 6) {
+			Image(systemName: "person.2").foregroundStyle(.secondary)
+				.help("Participants - saved as people: in the note's properties, given to transcription and the summary")
+			TextField("Participants (comma-separated)", text: $peopleDraft)
+				.textFieldStyle(.roundedBorder)
+				.onSubmit { savePeople() }
+			if peopleChanged {
+				Button("Save") { savePeople() }.controlSize(.small)
+			}
+		}
+		.font(.callout)
+	}
+
+	private var peopleChanged: Bool {
+		RecordingController.parsePeopleInput(peopleDraft) != savedPeople
+	}
+
+	private func seedPeople() {
+		savedPeople = RecordingController.people(in: content)
+		peopleDraft = savedPeople.joined(separator: ", ")
+	}
+
+	private func savePeople() {
+		let people = RecordingController.parsePeopleInput(peopleDraft)
+		onSavePeople(people)
+		savedPeople = people
+		peopleDraft = people.joined(separator: ", ")
 	}
 
 	private var notesChanged: Bool {

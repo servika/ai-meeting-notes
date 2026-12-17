@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace MeetingNotes.Core;
 
 /// <summary>
@@ -24,13 +27,16 @@ public static class NoteFormat
         string audioExt = "wav",
         string model = "",
         string summaryModel = "",
-        string personalNotes = "")
+        string personalNotes = "",
+        IReadOnlyList<string>? people = null)
     {
         var audioName = LastPathComponent(audioBase);
 
         var s = "---\ntype: meeting\ntags: [meeting]\ndate: " + date + "\naudio: " + audioBase + "\n";
         if (durationSeconds > 0) s += "duration: " + durationSeconds + "\n";
         if (speakerCount >= 2) s += "speakers: " + speakerCount + "\n";
+        // Who took part, as the user listed them (never generated).
+        s += PeopleFrontmatter(people ?? []);
         if (!string.IsNullOrEmpty(model)) s += "model: " + model + "\n";
         // Which engine + model wrote the summary ("provider/model"), so summary
         // quality is comparable across engines. Absent when there's no summary.
@@ -252,6 +258,156 @@ public static class NoteFormat
         var end = start + 1;
         while (end < lines.Count && !lines[end].StartsWith("## ", StringComparison.Ordinal)) end++;
         return end;
+    }
+
+    // ---- participants (people: frontmatter) ----
+    // A YAML block list - the shape Obsidian's Properties editor writes - kept
+    // byte-identical to the macOS app (RecordingController+People.swift).
+
+    public const string PeopleKey = "people";
+
+    /// <summary>The participants in a note's frontmatter (block or flow list, or a scalar).</summary>
+    public static List<string> People(string content)
+    {
+        var lines = content.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        if (FrontmatterRange(lines) is not var (from, to)) return [];
+        var i = FindKey(lines, from, to);
+        if (i < 0) return [];
+        var rest = lines[i][(PeopleKey.Length + 1)..].Trim();
+        var names = new List<string>();
+        if (rest.StartsWith('[') && rest.EndsWith(']'))
+            names = SplitFlowList(rest[1..^1]);
+        else if (rest.Length == 0)
+        {
+            for (var j = i + 1; j < to; j++)
+            {
+                var t = lines[j].Trim();
+                if (t != "-" && !t.StartsWith("- ", StringComparison.Ordinal)) break;
+                names.Add(Unquote(t[1..].Trim()));
+            }
+        }
+        else names.Add(Unquote(rest));
+        return NormalizedPeople(names);
+    }
+
+    /// <summary>
+    /// A copy of <paramref name="content"/> whose frontmatter lists
+    /// <paramref name="people"/>: an existing entry is replaced in place, a missing
+    /// one added before model:/summary_model:/app_version:, an empty list removes
+    /// it. The rest of the note is left untouched.
+    /// </summary>
+    public static string WithPeople(string content, IEnumerable<string> people)
+    {
+        var lines = content.Split('\n').ToList();
+        var bare = lines.Select(l => l.TrimEnd('\r')).ToList();
+        if (FrontmatterRange(bare) is not var (from, to)) return content;
+        var block = PeopleFrontmatter(NormalizedPeople(people))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+        var i = FindKey(bare, from, to);
+        if (i >= 0)
+        {
+            var end = i + 1;
+            while (end < to && (bare[end].StartsWith(' ') || bare[end].StartsWith('\t') || bare[end].StartsWith('-'))) end++;
+            lines.RemoveRange(i, end - i);
+            lines.InsertRange(i, block);
+            return string.Join('\n', lines);
+        }
+        if (block.Count == 0) return content;
+        string[] anchors = ["model:", "summary_model:", "app_version:"];
+        var at = to;
+        for (var k = from; k < to; k++)
+            if (anchors.Any(a => bare[k].StartsWith(a, StringComparison.Ordinal))) { at = k; break; }
+        lines.InsertRange(at, block);
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>The frontmatter lines for <paramref name="people"/> ("" when empty).</summary>
+    public static string PeopleFrontmatter(IReadOnlyCollection<string> people)
+    {
+        if (people.Count == 0) return "";
+        var sb = new StringBuilder(PeopleKey + ":\n");
+        foreach (var p in people) sb.Append("  - ").Append(YamlScalar(p)).Append('\n');
+        return sb.ToString();
+    }
+
+    /// <summary>Parse what the user typed (comma-, semicolon- or newline-separated).</summary>
+    public static List<string> ParsePeopleInput(string text) =>
+        NormalizedPeople(text.Split([',', ';', '\n', '\r']));
+
+    /// <summary>Trimmed, non-empty, de-duplicated case-insensitively, order kept.</summary>
+    public static List<string> NormalizedPeople(IEnumerable<string> names)
+    {
+        var seen = new HashSet<string>();
+        return names.Select(n => n.Trim())
+            .Where(n => n.Length > 0 && seen.Add(n.ToLowerInvariant())).ToList();
+    }
+
+    /// <summary>Whisper's initial prompt: the vocabulary hint plus the participants' names.</summary>
+    public static string WhisperHint(string vocabulary, IReadOnlyList<string> people)
+    {
+        var v = vocabulary.Trim();
+        var parts = new[] { v, string.Join(", ", people) }.Where(x => x.Length > 0);
+        return string.Join(v.EndsWith('.') ? " " : ". ", parts);
+    }
+
+    /// <summary>A name as a YAML scalar, double-quoted only when plain would be ambiguous.</summary>
+    internal static string YamlScalar(string s)
+    {
+        const string special = ":#,[]{}\"'\\&*!|>%@`";
+        string[] reserved = ["true", "false", "yes", "no", "on", "off", "null", "~"];
+        var needsQuotes = s.IndexOfAny(special.ToCharArray()) >= 0
+            || s.StartsWith('-') || s.StartsWith('?')
+            || reserved.Contains(s.ToLowerInvariant())
+            || double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+        return needsQuotes ? "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : s;
+    }
+
+    private static string Unquote(string s)
+    {
+        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+            return s[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
+        if (s.Length >= 2 && s[0] == '\'' && s[^1] == '\'')
+            return s[1..^1].Replace("''", "'");
+        return s;
+    }
+
+    private static List<string> SplitFlowList(string s)
+    {
+        var items = new List<string>();
+        var current = new StringBuilder();
+        char? quote = null;
+        var escaped = false;
+        foreach (var c in s)
+        {
+            if (quote is { } q)
+            {
+                current.Append(c);
+                if (escaped) escaped = false;
+                else if (c == '\\' && q == '"') escaped = true;
+                else if (c == q) quote = null;
+            }
+            else if (c is '"' or '\'') { quote = c; current.Append(c); }
+            else if (c == ',') { items.Add(Unquote(current.ToString().Trim())); current.Clear(); }
+            else current.Append(c);
+        }
+        items.Add(Unquote(current.ToString().Trim()));
+        return items;
+    }
+
+    private static (int From, int To)? FrontmatterRange(IList<string> lines)
+    {
+        if (lines.Count == 0 || lines[0].Trim() != "---") return null;
+        for (var i = 1; i < lines.Count; i++)
+            if (lines[i].Trim() == "---") return (1, i);
+        return null;
+    }
+
+    private static int FindKey(IList<string> lines, int from, int to)
+    {
+        for (var i = from; i < to; i++)
+            if (lines[i].StartsWith(PeopleKey + ":", StringComparison.Ordinal)) return i;
+        return -1;
     }
 
     /// <summary>Strip YAML frontmatter (--- ... ---) from content.</summary>

@@ -14,6 +14,18 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.42.0] - 2026-12-17
+
+#### Added
+- **Participants.** A field under the meeting title lists who took part
+  (comma-separated; Return or Save). They're stored in the note's properties as
+  `people:` - the list Obsidian's Properties editor shows and edits - so meetings
+  can be found by person in Obsidian (search, Dataview, Bases) and here. Like
+  **My notes**, the list is yours: re-generating carries it across untouched.
+  The names are added to whisper's prompt so they're spelled right in the
+  transcript, and the summary model is told who took part (the transcript only
+  says You / Them / Speaker N). See [NOTE-FORMAT.md](NOTE-FORMAT.md).
+
 ### [0.41.0] - 2026-12-11
 
 #### Added
@@ -857,6 +869,14 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.9.0] - 2026-12-17
+
+#### Added
+- **Participants** - same as macOS 0.42.0, byte-identical `people:` frontmatter.
+  A field under the meeting title, and one in the record panel while recording
+  (Enter or leaving the field saves; the note is created right away). Kept on
+  re-generate and trim, added to whisper's prompt, given to the summary model.
 
 ### [0.8.0] - 2026-12-17
 

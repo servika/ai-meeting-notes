@@ -231,6 +231,12 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 
 ## Capture & product (the "Notion-grade" roadmap)
 
+- **Meetings by person.** Participants are stored as `people:` (macOS 0.42.0,
+  Windows 0.9.0). Next: a "People" filter / grouping in the meetings list (all
+  meetings with X - 1:1 prep, stakeholder tracking), and pre-filling `people:` from
+  the calendar event's attendees (macOS already reads the current event via
+  `CalendarMonitor`). Later, names from Zoom / Teams / Meet.
+
 - **Product shape decided: the desktop app is the product; output is a folder of
   Markdown.** Obsidian is an *optional viewer* of that folder, not a dependency -
   see [NOTE-FORMAT.md](NOTE-FORMAT.md) (the output contract). The standalone

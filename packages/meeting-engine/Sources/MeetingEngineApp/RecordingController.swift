@@ -124,9 +124,11 @@ final class RecordingController: ObservableObject {
 			let speakers = self.settings.speakerRecognitionEnabled ? self.settings.speakerCount : 0
 			// What you jotted during the meeting - fed to the summarizer as your own
 			// emphasis (the notes were never spoken, so they aren't in the transcript).
-			let jotted = self.personalNotes(at: self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL))
+			let liveURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
+			let jotted = self.personalNotes(at: liveURL)
+			let attendees = self.people(at: liveURL)
 			do {
-				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: result.systemURL.path, micWav: result.micURL.path, speakerCount: speakers, personalNotes: jotted, cancel: token)
+				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: result.systemURL.path, micWav: result.micURL.path, speakerCount: speakers, people: attendees, personalNotes: jotted, cancel: token)
 				// Apply the audio-retention policy - but only when transcription ran,
 				// so an audio-only recording is never compressed/deleted out from under
 				// the user (the audio is the content in that case).
@@ -135,7 +137,7 @@ final class RecordingController: ObservableObject {
 				let audioExt = Self.finalizeAudio(systemWav: result.systemURL.path, micWav: result.micURL.path, policy: policy)
 				let noteURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
 				let title = noteURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, personalNotes: self.personalNotes(at: noteURL), summary: summary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
+				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, people: self.people(at: noteURL), personalNotes: self.personalNotes(at: noteURL), summary: summary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
 				try note.write(to: noteURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: result.duration, model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				let saved = "Saved \(noteURL.lastPathComponent)" + Self.audioStatusSuffix(policy)
@@ -145,7 +147,7 @@ final class RecordingController: ObservableObject {
 				// Keep the recording as a re-generatable note.
 				let noteURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
 				let title = noteURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, personalNotes: self.personalNotes(at: noteURL), summary: "",
+				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, people: self.people(at: noteURL), personalNotes: self.personalNotes(at: noteURL), summary: "",
 					transcript: "_Transcription stopped. Open this meeting and click Re-generate to process it._")
 				try? note.write(to: noteURL, atomically: true, encoding: .utf8)
 				self.finish(status: "Stopped - re-generate when ready")
@@ -196,7 +198,7 @@ final class RecordingController: ObservableObject {
 			let estModel = self.settings.transcriptionModelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)
 			self.beginEstimate(audioSeconds: Double(dur), model: estModel)
 			do {
-				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, personalNotes: Self.existingPersonalNotes(in: content), cancel: token)
+				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, people: Self.people(in: content), personalNotes: Self.existingPersonalNotes(in: content), cancel: token)
 				// If this run's summary failed (e.g. an overloaded local model timed out),
 				// don't wipe the note's existing summary - keep it rather than overwrite it
 				// with nothing. The transcript is always refreshed.
@@ -220,7 +222,7 @@ final class RecordingController: ObservableObject {
 				let outTitle = outURL.deletingPathExtension().lastPathComponent
 				// Your own notes are carried across untouched - a re-generate replaces
 				// what the model wrote, never what you wrote.
-				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
+				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
 				try note.write(to: outURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: Double(dur), model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				if let summaryError {
@@ -280,14 +282,16 @@ final class RecordingController: ObservableObject {
 
 	/// Transcribe both tracks (with weighted progress) and summarize. Runs on a
 	/// background queue; updates `progress`/`status` on the main queue.
-	private func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, personalNotes: String = "", cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
+	private func transcribeAndSummarize(systemWav: String, micWav: String, speakerCount: Int, people: [String] = [], personalNotes: String = "", cancel: CancelToken) throws -> (transcript: String, summary: String, model: String, summaryModel: String, summaryError: String?) {
 		let lang = settings.language.isEmpty ? "auto" : settings.language
 		// Experimental Parakeet engine when it's on and can read this language;
 		// whisper otherwise. Both return the same segments, so everything after
 		// (diarization, echo removal, merge) is engine-agnostic.
 		let useParakeet = settings.parakeetActive(for: lang)
 		let model = (settings.transcriptionModelPath(for: lang) as NSString).expandingTildeInPath
-		let hint = settings.transcriptionPrompt
+		let vocabulary = settings.transcriptionPrompt
+		// Participants' names ride along in whisper's prompt so they're spelled right.
+		let hint = Self.whisperHint(vocabulary: vocabulary, people: people)
 		let setProgress: (Double) -> Void = { p in DispatchQueue.main.async { self.progress = p } }
 
 		// Stage 1: transcription (opt-out). When off, we keep just the audio note.
@@ -348,7 +352,7 @@ final class RecordingController: ObservableObject {
 			DispatchQueue.main.async { self.status = "Summarizing…"; self.progress = 0.92 }
 			let prompt = settings.currentPrompt().replacingOccurrences(of: "{{language}}", with: Self.languageName(lang))
 			do {
-				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, vocabulary: hint,
+				summary = try Summarizer.summarize(transcript: transcript, notes: personalNotes, vocabulary: vocabulary, people: people,
 					transliterated: useParakeet, prompt: prompt, engine: engine)
 				if summary.isEmpty { summaryError = "the model returned an empty summary" }
 				// Only claim a model when it actually produced a summary - an empty or
@@ -519,11 +523,13 @@ final class RecordingController: ObservableObject {
 	/// the audio was deleted after transcription.
 	/// Internal rather than private so the tests can pin the note format (it has to
 	/// stay byte-compatible with the Windows app - see NOTE-FORMAT.md).
-	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
+	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, people: [String] = [], personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
 		let audioName = (audioBase as NSString).lastPathComponent
 		var s = "---\ntype: meeting\ntags: [meeting]\ndate: \(date)\naudio: \(audioBase)\n"
 		if durationSeconds > 0 { s += "duration: \(durationSeconds)\n" }
 		if speakerCount >= 2 { s += "speakers: \(speakerCount)\n" }
+		// Who took part, as the user listed them (never generated).
+		s += peopleFrontmatter(people)
 		// Which whisper model produced this transcript - so a garbled note is
 		// traceable to the model used (e.g. a weak default vs. large-v3-turbo).
 		if !model.isEmpty { s += "model: \(model)\n" }

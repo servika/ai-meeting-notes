@@ -112,6 +112,9 @@
                         <!-- Personal notes while recording: one line at a time, each
                              stamped with the meeting clock into the note's ## My notes -->
                         <StackPanel x:Name="PersonalNotePanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <ui:TextBox x:Name="RecordPeopleBox" Margin="0,0,0,6"
+                                        PlaceholderText="Participants (comma-separated, Enter)"
+                                        KeyDown="OnRecordPeopleKeyDown" LostFocus="OnRecordPeopleLostFocus" />
                             <ui:TextBox x:Name="PersonalNoteBox" PlaceholderText="Add a note… (Enter)"
                                         KeyDown="OnPersonalNoteKeyDown" />
                             <TextBlock x:Name="PersonalNoteCount" FontSize="11" Margin="0,2,0,0"
@@ -266,6 +269,16 @@
 
                         <TextBlock x:Name="DurationLabel" DockPanel.Dock="Top" FontSize="12" Margin="0,0,0,6"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+                        <!-- Participants: saved as people: in the note's frontmatter -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE716;"
+                                       Margin="0,0,8,0" ToolTip="Participants - saved as people: in the note, given to transcription and the summary"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <ui:Button DockPanel.Dock="Right" Content="Save" Margin="6,0,0,0" Click="OnSavePeople" />
+                            <ui:TextBox x:Name="PeopleBox" PlaceholderText="Participants (comma-separated)"
+                                        KeyDown="OnPeopleKeyDown" />
+                        </DockPanel>
 
                         <!-- Audio player -->
                         <Border x:Name="PlayerPanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,8">
