@@ -1,4 +1,5 @@
 import AppKit
+import MeetingEngineCore
 @preconcurrency import UserNotifications
 
 /// Posts a native macOS notification when a meeting is detected, so the user is
@@ -53,6 +54,19 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 			let content = UNMutableNotificationContent()
 			content.title = "Recording stopped"
 			content.body = "Auto-stopped because \(reason). Processing your meeting now."
+			content.sound = .default
+			self.center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+		}
+	}
+
+	/// Notify that the microphone dropped out mid-recording - you're in your meeting
+	/// app, so a banner in our window alone would go unseen.
+	func notifyCaptureLost(_ loss: CaptureLoss) {
+		ensureAuthorized { [weak self] granted in
+			guard let self, granted else { return }
+			let content = UNMutableNotificationContent()
+			content.title = loss.recovered ? "Microphone reconnected" : "Microphone lost"
+			content.body = loss.message
 			content.sound = .default
 			self.center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
 		}

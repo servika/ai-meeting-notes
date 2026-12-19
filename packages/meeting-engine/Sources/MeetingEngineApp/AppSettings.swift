@@ -37,6 +37,12 @@ final class AppSettings: ObservableObject {
 	/// Stored per meeting in the note's `speakers:` frontmatter; this is the seed.
 	@Published var speakerCount: Int { didSet { d.set(speakerCount, forKey: "speakerCount") } }
 	/// Pipeline stage toggles - let the user run only the steps they want.
+	/// Microphone to record (its device ID); "" = the system default.
+	@Published var micDeviceID: String { didSet { d.set(micDeviceID, forKey: "micDeviceID") } }
+	/// Opt-in troubleshooting log (see `DiagnosticLog`).
+	@Published var diagnosticLog: Bool {
+		didSet { d.set(diagnosticLog, forKey: "diagnosticLog"); DiagnosticLog.setEnabled(diagnosticLog, appVersion: appBundleVersion) }
+	}
 	@Published var transcribeMeetings: Bool { didSet { d.set(transcribeMeetings, forKey: "transcribeMeetings") } }
 	@Published var summarizeMeetings: Bool { didSet { d.set(summarizeMeetings, forKey: "summarizeMeetings") } }
 	/// What to do with the recorded audio after a successful transcription:
@@ -75,6 +81,8 @@ final class AppSettings: ObservableObject {
 		featureFlags = flags
 		speakerCount = d.integer(forKey: "speakerCount") // 0 (Auto) when unset
 		summaryEngine = d.string(forKey: "summaryEngine") ?? "ollama"
+		micDeviceID = d.string(forKey: "micDeviceID") ?? ""
+		diagnosticLog = d.bool(forKey: "diagnosticLog")
 		audioRetention = d.string(forKey: "audioRetention") ?? "compressed"
 		transcribeMeetings = (d.object(forKey: "transcribeMeetings") as? Bool) ?? true
 		// Migrate the legacy "None" summary engine to the explicit Summarize toggle:
@@ -93,6 +101,8 @@ final class AppSettings: ObservableObject {
 		modelByLanguage = (d.dictionary(forKey: "modelByLanguage") as? [String: String]) ?? [:]
 		// Now that all stored properties are set, finish the "None"->toggle migration.
 		if summaryEngine == "none" { summaryEngine = "ollama" }
+		// didSet doesn't run during init.
+		DiagnosticLog.setEnabled(diagnosticLog, appVersion: appBundleVersion)
 	}
 
 	/// The whisper model to use for a given language code: a per-language

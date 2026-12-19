@@ -43,6 +43,18 @@ struct RecordPanel: View {
 				.transition(.opacity)
 			}
 
+			if let warning = controller.captureWarning {
+				HStack(alignment: .top, spacing: 8) {
+					Image(systemName: "mic.slash.fill").foregroundStyle(.red)
+					Text(warning).font(.caption).fixedSize(horizontal: false, vertical: true)
+					Spacer(minLength: 4)
+					Button { controller.captureWarning = nil } label: { Image(systemName: "xmark") }
+						.buttonStyle(.borderless).help("Dismiss")
+				}
+				.padding(10)
+				.background(RoundedRectangle(cornerRadius: 10).fill(Color.red.opacity(0.12)))
+			}
+
 			HStack(spacing: 6) {
 				Image(systemName: "globe").foregroundStyle(.secondary)
 				Picker("Language", selection: $settings.language) {

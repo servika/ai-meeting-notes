@@ -82,6 +82,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         PopulateMicDevices();
         LoadSettings();
+        ShowPrompt();
         ApplyDefaults();
         RefreshMeetings();
         SetupTrayIcon();
@@ -369,6 +370,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             var path = await new ModelDownloader(_http).DownloadAsync(model, progress);
             ModelBox.Text = path;
+            ShowLanguageModels(LanguageModels());   // offer the new model there too
             StatusText.Text = $"Downloaded {Path.GetFileName(path)}.";
         }
         catch (Exception ex) { StatusText.Text = "Download failed: " + ex.Message; }
@@ -646,19 +648,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             var store = new MeetingStore(VaultBox.Text);
             var pipeline = new MeetingPipeline(
-                new WhisperTranscriber(WhisperBox.Text),
+                new WhisperTranscriber(WhisperBox.Text,
+                    (src, dst) => AudioImporter.ConvertToWhisperWav(src, dst),
+                    ModelDownloader.ResolveVadModel()),
                 new Summarizer(_http),
                 store);
-            var prompt = string.IsNullOrWhiteSpace(PromptBox.Text)
-                ? SummaryPrompts.Default
-                : PromptBox.Text;
+            StashPrompt();
+            var language = MeetingLanguages.Code(LanguageBox.Text);
             var opts = new PipelineOptions
             {
                 Transcribe = TranscribeCheck.IsChecked == true,
                 Summarize = SummarizeCheck.IsChecked == true,
-                Language = LanguageBox.Text,
-                WhisperModelPath = ModelBox.Text,
-                SummaryPrompt = prompt,
+                Language = language,
+                WhisperModelPath = MeetingLanguages.ModelFor(language, ModelBox.Text, LanguageModels()),
+                SummaryPrompt = SummaryPrompts.Resolve(ActiveSummaryModel, _promptOverrides, language),
                 VocabularyHint = VocabularyBox.Text,
                 Engine = BuildEngine(),
                 AppVersion = AppVersion,
@@ -922,6 +925,49 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     // ---- trim recording ----
 
+    // ---- compress ----
+
+    // Shrink an existing meeting's tracks without re-transcribing.
+    private async void OnCompressAudio(object sender, RoutedEventArgs e)
+    {
+        if (_processing) { StatusText.Text = "Already processing."; return; }
+        if (SelectedMeeting() is not { } m || !File.Exists(m.Path)) return;
+
+        var audioBase = NoteFormat.FrontmatterValue("audio", File.ReadAllText(m.Path)) ?? $"recordings/{m.Title}";
+        var (system, mic) = FindAudioTracks(Path.GetDirectoryName(m.Path)!, audioBase);
+        if (!new[] { system, mic }.Any(t => t is not null && AudioRetention.IsWav(t)))
+        {
+            StatusText.Text = "Nothing to compress - no uncompressed audio.";
+            return;
+        }
+
+        _processing = true;
+        SetProcessingUI(true);
+        _player?.Unload();   // it holds the files open
+        StatusText.Text = "Compressing audio…";
+        try
+        {
+            var ext = await Task.Run(() =>
+            {
+                var kept = AudioCompressor.ApplyRetention(system ?? "", mic ?? "", "compressed");
+                AudioRetention.RewriteNote(m.Path, audioBase, kept);
+                return kept;
+            });
+            StatusText.Text = ext == "m4a" ? "Audio compressed." : "Couldn't compress the audio - the original was kept.";
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Exception("compress", ex);
+            StatusText.Text = "Couldn't compress the audio: " + ex.Message;
+        }
+        finally
+        {
+            _processing = false;
+            SetProcessingUI(false);
+            ReloadSelectedMeeting();
+        }
+    }
+
     private async void OnTrimRecording(object sender, RoutedEventArgs e)
     {
         if (_processing) { StatusText.Text = "Already processing."; return; }
@@ -958,15 +1004,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var keepSeconds = (int)Math.Round(endSeconds - startSeconds);
         if (keepSeconds <= 0) return;
 
+        _player?.Unload();   // it holds the files open
         StatusText.Text = $"Trimming to {FormatTime(keepSeconds)}…";
         var ok = true;
         await Task.Run(() =>
         {
-            if (systemPath is not null && !AudioTrimmer.TrimWav(systemPath, startSeconds, endSeconds)) ok = false;
-            if (micPath is not null && !AudioTrimmer.TrimWav(micPath, startSeconds, endSeconds)) ok = false;
+            if (systemPath is not null && !CompressedTrimmer.Trim(systemPath, startSeconds, endSeconds)) ok = false;
+            if (micPath is not null && !CompressedTrimmer.Trim(micPath, startSeconds, endSeconds)) ok = false;
         });
 
-        if (!ok) { StatusText.Text = "Trim failed - recording may be in a compressed format."; return; }
+        if (!ok) { ReloadSelectedMeeting(); StatusText.Text = "Trim failed - the recording couldn't be read or replaced."; return; }
 
         AudioTrimmer.UpdateFrontmatterDuration(m.Path, keepSeconds);
         StatusText.Text = "Trimmed. Re-generating transcript…";
@@ -1191,6 +1238,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (sysPath is not null) tracks.Add(sysPath);
         if (micPath is not null) tracks.Add(micPath);
 
+        CompressButton.Visibility = tracks.Any(AudioRetention.IsWav) ? Visibility.Visible : Visibility.Collapsed;
+
         if (tracks.Count == 0)
         {
             PlayerPanel.Visibility = Visibility.Collapsed;
@@ -1303,18 +1352,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         string ClaudeModel = "claude-opus-4-8", string MicDeviceId = "", int Theme = 0,
         int AudioRetention = 0, bool AutoStop = true, int AutoStopMinutes = 5,
         bool DetectMeetings = true, string CustomPrompt = "", bool DiagnosticLog = false,
-        string VocabularyHint = "");
+        string VocabularyHint = "", Dictionary<string, string>? ModelByLanguage = null,
+        Dictionary<string, string>? PromptOverrides = null);
 
     private void OnSaveSettings(object sender, RoutedEventArgs e)
     {
+        StashPrompt();
         var s = new Settings(
             VaultBox.Text, ModelBox.Text, WhisperBox.Text, LanguageBox.Text,
             EngineBox.SelectedIndex, OllamaUrlBox.Text, OllamaModelBox.Text, ClaudeModelBox.Text,
             (MicPicker.SelectedValue as string) ?? "", ThemeBox.SelectedIndex,
             AudioRetentionBox.SelectedIndex, AutoStopCheck.IsChecked == true,
             int.TryParse(AutoStopMinutesBox.Text, out var m) ? m : 5,
-            DetectMeetingsCheck.IsChecked == true, PromptBox.Text,
-            DiagnosticLogCheck.IsChecked == true, VocabularyBox.Text);
+            DetectMeetingsCheck.IsChecked == true, "",
+            DiagnosticLogCheck.IsChecked == true, VocabularyBox.Text, LanguageModels(), _promptOverrides);
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(s));
         StatusText.Text = "Settings saved.";
@@ -1359,10 +1410,104 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         AutoStopCheck.IsChecked = s.AutoStop;
         AutoStopMinutesBox.Text = s.AutoStopMinutes.ToString();
         DetectMeetingsCheck.IsChecked = s.DetectMeetings;
-        PromptBox.Text = s.CustomPrompt;
+        _promptOverrides = s.PromptOverrides ?? [];
+        // Before 0.11 there was one prompt for every model: it stays with the model in use.
+        if (s.PromptOverrides is null && !string.IsNullOrWhiteSpace(s.CustomPrompt))
+            _promptOverrides[ActiveSummaryModel] = s.CustomPrompt;
+        ShowPrompt();
+        ShowLanguageModels(s.ModelByLanguage ?? []);
         VocabularyBox.Text = s.VocabularyHint ?? "";
         DiagnosticLogCheck.IsChecked = s.DiagnosticLog;
         ApplyDiagnosticLogSetting();
+    }
+
+    // ---- summary prompt, one per model ----
+
+    private Dictionary<string, string> _promptOverrides = [];
+    private string _promptModel = "";   // whose prompt PromptBox is showing
+
+    private string ActiveSummaryModel =>
+        (EngineBox.SelectedIndex == 2 ? ClaudeModelBox.Text : OllamaModelBox.Text).Trim();
+
+    private void OnSummaryModelChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || ActiveSummaryModel == _promptModel) return;
+        StashPrompt();
+        ShowPrompt();
+    }
+
+    private void StashPrompt()
+    {
+        if (string.IsNullOrWhiteSpace(PromptBox.Text)) _promptOverrides.Remove(_promptModel);
+        else _promptOverrides[_promptModel] = PromptBox.Text;
+    }
+
+    private void ShowPrompt()
+    {
+        _promptModel = ActiveSummaryModel;
+        PromptBox.Text = _promptOverrides.GetValueOrDefault(_promptModel, "");
+        PromptLabel.Text = _promptModel.Length == 0 ? "Summary prompt" : $"Summary prompt for {_promptModel}";
+    }
+
+    // ---- whisper model per language ----
+
+    private sealed record ModelChoice(string Name, string Path);
+
+    private void OnAddLanguageModel(object sender, RoutedEventArgs e)
+    {
+        var used = LanguageModels();
+        var next = MeetingLanguages.All.Select(l => l.Code).OrderBy(c => c == "uk" ? 0 : 1)
+            .FirstOrDefault(c => !used.ContainsKey(c));
+        if (next is not null) AddLanguageModelRow(next, ModelBox.Text);
+    }
+
+    private void ShowLanguageModels(Dictionary<string, string> models)
+    {
+        LanguageModelsPanel.Children.Clear();
+        foreach (var (code, path) in models) AddLanguageModelRow(code, path);
+    }
+
+    private void AddLanguageModelRow(string code, string modelPath)
+    {
+        var models = ModelDownloader.Available.Where(ModelDownloader.IsInstalled)
+            .Select(m => new ModelChoice(m, ModelDownloader.ModelPath(m))).ToList();
+        if (modelPath.Length > 0 && models.All(m => m.Path != modelPath))
+            models.Insert(0, new ModelChoice(
+                ModelDownloader.DisplayName(modelPath) + (File.Exists(modelPath) ? "" : " (missing)"), modelPath));
+
+        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+        var language = new ComboBox
+        {
+            ItemsSource = MeetingLanguages.All.Select(l => l.Name).ToList(),
+            SelectedItem = MeetingLanguages.Name(code), Width = 130,
+        };
+        var remove = new Button { Content = "✕", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Remove" };
+        remove.Click += (_, _) => LanguageModelsPanel.Children.Remove(row);
+        var model = new ComboBox
+        {
+            ItemsSource = models, DisplayMemberPath = nameof(ModelChoice.Name),
+            SelectedValuePath = nameof(ModelChoice.Path), SelectedValue = modelPath,
+            Margin = new Thickness(6, 0, 0, 0),
+        };
+        DockPanel.SetDock(language, Dock.Left);
+        DockPanel.SetDock(remove, Dock.Right);
+        row.Children.Add(language);
+        row.Children.Add(remove);
+        row.Children.Add(model);
+        LanguageModelsPanel.Children.Add(row);
+    }
+
+    /// <summary>What the rows say now: language code → model path.</summary>
+    private Dictionary<string, string> LanguageModels()
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var row in LanguageModelsPanel.Children.OfType<DockPanel>())
+        {
+            var boxes = row.Children.OfType<ComboBox>().ToList();
+            if (boxes[0].SelectedItem is string name && boxes[1].SelectedValue is string path && path.Length > 0)
+                result[MeetingLanguages.Code(name)] = path;
+        }
+        return result;
     }
 
     // ---- diagnostic log ----

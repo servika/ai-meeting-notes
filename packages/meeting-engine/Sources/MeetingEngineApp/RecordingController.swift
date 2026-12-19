@@ -8,7 +8,11 @@ import MeetingEngineCore
 final class RecordingController: ObservableObject {
 	@Published var isRecording = false
 	@Published var busy = false
-	@Published var status = "Ready."
+	@Published var status = "Ready." {
+		didSet { if status != oldValue { DiagnosticLog.write("status: \(status)") } }
+	}
+	/// Set when the mic dropped out during the current recording (banner text).
+	@Published var captureWarning: String?
 	@Published var systemLevel: Float = 0
 	@Published var micLevel: Float = 0
 	@Published var progress: Double = 0
@@ -77,10 +81,18 @@ final class RecordingController: ObservableObject {
 
 		stamp = Self.timestamp()
 		let outBase = recordingsDir.appendingPathComponent("Meeting \(stamp)").path
-		let r = MeetingRecorder(log: { [weak self] msg in DispatchQueue.main.async { self?.status = msg } })
+		let r = MeetingRecorder(log: { [weak self] msg in DiagnosticLog.write("capture: \(msg)"); DispatchQueue.main.async { self?.status = msg } })
 		r.onLevel = { [weak self] s, m in DispatchQueue.main.async { self?.systemLevel = s; self?.micLevel = m } }
 		do {
-			try r.start(outBase: outBase, appName: nil)
+			r.onCaptureLost = { [weak self] loss in
+				DispatchQueue.main.async {
+					guard let self, self.isRecording else { return }
+					self.captureWarning = loss.message
+					Task { @MainActor in NotificationManager.shared.notifyCaptureLost(loss) }
+				}
+			}
+			captureWarning = nil
+			try r.start(outBase: outBase, appName: nil, micDeviceID: settings.micDeviceID)
 			recorder = r
 			isRecording = true
 			personalNoteCount = 0
@@ -107,6 +119,7 @@ final class RecordingController: ObservableObject {
 		saveRecordingPeople()   // typed but never confirmed with Return
 		stopWatchdog()
 		isRecording = false
+		captureWarning = nil
 		busy = true
 		progress = 0
 		status = "Finishing recording…"
@@ -119,6 +132,7 @@ final class RecordingController: ObservableObject {
 		DispatchQueue.global(qos: .userInitiated).async { [weak self] in
 			guard let self = self else { return }
 			let result = r.stop()
+			DiagnosticLog.write("capture: stopped, system \(result.systemFrames) frames, mic \(result.micFrames) frames")
 			DispatchQueue.main.async { self.systemLevel = 0; self.micLevel = 0 }
 
 			let estModel = self.settings.transcriptionModelPath(for: self.settings.language.isEmpty ? "auto" : self.settings.language)

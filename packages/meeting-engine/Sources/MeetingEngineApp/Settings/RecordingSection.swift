@@ -1,8 +1,11 @@
 import SwiftUI
+import MeetingEngineCore
 
 /// Settings → General → Recording: detection nudge, auto-stop, audio retention.
 struct RecordingSection: View {
 	@EnvironmentObject var settings: AppSettings
+
+	@State private var microphones: [InputDevice] = []
 
 	private var audioRetentionHint: String {
 		switch settings.audioRetention {
@@ -17,6 +20,17 @@ struct RecordingSection: View {
 
 	var body: some View {
 		Section("Recording") {
+			Picker("Microphone", selection: $settings.micDeviceID) {
+				Text("System default").tag("")
+				ForEach(microphones) { Text($0.name).tag($0.id) }
+				if !settings.micDeviceID.isEmpty, !microphones.contains(where: { $0.id == settings.micDeviceID }) {
+					Text("Chosen microphone (not connected)").tag(settings.micDeviceID)
+				}
+			}
+			.onAppear { microphones = MeetingRecorder.inputDevices() }
+			Text("If the chosen microphone isn't connected, the system default is used.")
+				.font(.caption).foregroundStyle(.secondary)
+
 			Toggle("Suggest recording when a meeting is detected", isOn: $settings.suggestOnMeetingDetected)
 			Text("Shows a \"Start recording?\" nudge when another app (Zoom, Teams, Meet, FaceTime…) starts using your microphone. Never records on its own.")
 				.font(.caption).foregroundStyle(.secondary)

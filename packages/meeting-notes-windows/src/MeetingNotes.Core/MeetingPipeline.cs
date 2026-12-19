@@ -54,6 +54,14 @@ public sealed class MeetingPipeline(
         // An imported file is the whole meeting on one track: nobody on it is
         // "You" or "Them", so its lines are "Speaker".
         var imported = store.ReadSource(title) == NoteFormat.ImportSource;
+        // What a previous run wrote. If this run's summary fails, it stays - along with
+        // the model credited for it - instead of being replaced with nothing.
+        var previous = store.ReadSummary(title);
+        // Link the tracks that exist: re-generating a compressed meeting must not
+        // point its note back at .wav files that are gone.
+        var audioExt = !File.Exists(systemWav) && !File.Exists(micWav) ? "wav"
+            : new[] { systemWav, micWav }.Any(t => AudioRetention.IsWav(t) && File.Exists(t)) ? "wav" : "m4a";
+        var model = opts.Transcribe ? ModelDownloader.DisplayName(opts.WhisperModelPath) : "";
         var otherLabel = imported ? NoteFormat.ImportedSpeakerLabel : "Them";
 
         if (opts.Transcribe)
@@ -77,7 +85,7 @@ public sealed class MeetingPipeline(
             {
                 progress?.Report(new(0.87, "Saving transcript…"));
                 store.WriteNote(title, date, audioBase, durationSeconds, speakerCount,
-                    "", transcript, opts.AppVersion);
+                    previous.Summary, transcript, opts.AppVersion, audioExt, previous.Model, model);
             }
 
             if (opts.Summarize && opts.Engine is not null && transcript.Length > 0)
@@ -96,11 +104,17 @@ public sealed class MeetingPipeline(
                         people: people, singleTrack: imported);
                     // Only credit a model that actually produced text.
                     if (summary.Length > 0) summaryModel = opts.Engine.Label;
+                    else summaryWarning = "Summarization failed: the model returned an empty summary. Transcript was saved.";
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
                     summaryWarning = $"Summarization failed: {ex.Message}. Transcript was saved.";
+                }
+                if (summaryWarning is not null && previous.Summary.Length > 0)
+                {
+                    (summary, summaryModel) = previous;
+                    summaryWarning += " Kept the previous summary.";
                 }
             }
         }
@@ -109,7 +123,7 @@ public sealed class MeetingPipeline(
         progress?.Report(new(0.98, "Saving note…"));
         var path = store.WriteNote(
             title, date, audioBase, durationSeconds, speakerCount,
-            summary, transcript, opts.AppVersion, summaryModel: summaryModel);
+            summary, transcript, opts.AppVersion, audioExt, summaryModel, model);
         return new PipelineResult(path, summaryWarning);
     }
 }

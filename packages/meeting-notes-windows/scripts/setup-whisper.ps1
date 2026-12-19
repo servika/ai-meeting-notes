@@ -52,4 +52,10 @@ if (-not $cli) { throw "whisper-cli.exe not found in the release zip." }
 Copy-Item $cli.FullName -Destination $vendor -Force
 Get-ChildItem -Path $cli.Directory -Filter "*.dll" | Copy-Item -Destination $vendor -Force
 
-Write-Host "Bundled whisper-cli.exe into $vendor"
+# Silero VAD model (~0.9 MB): lets whisper skip non-speech. Same file as the macOS app.
+$vad = Join-Path $vendor "ggml-silero-v5.1.2.bin"
+if (-not (Test-Path $vad)) {
+    Invoke-WebRequest -Uri "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin" -OutFile $vad
+}
+
+Write-Host "Bundled whisper-cli.exe and the VAD model into $vendor"

@@ -32,6 +32,9 @@ public struct CaptureResult {
 public final class MeetingRecorder {
 	private let log: (String) -> Void
 	public var onLevel: ((Float, Float) -> Void)?
+	/// Called (on a background queue) when the mic dies mid-recording, whether or
+	/// not it could be reconnected.
+	public var onCaptureLost: ((CaptureLoss) -> Void)?
 	public private(set) var isRecording = false
 
 	// Capture state (valid between start and stop)
@@ -42,20 +45,17 @@ public final class MeetingRecorder {
 	private var sysFormat: AVAudioFormat?
 	private var systemURL = URL(fileURLWithPath: "/tmp/meeting-engine.system.wav")
 	private var micURL = URL(fileURLWithPath: "/tmp/meeting-engine.mic.wav")
-	private let micSession = AVCaptureSession()
-	private let micFileOutput = AVCaptureAudioFileOutput()
-	private let micDelegate = MicRecordingDelegate()
-	private var micTempCAF: URL?
-	private var micActive = false
+	private var mic: MicTrack?
 	private var levelTimer: DispatchSourceTimer?
 	private var systemLevel: Float = 0
-	private var micLevel: Float = 0
 	private let captureQueue = DispatchQueue(label: "com.servika.meeting-engine.capture")
 
 	public init(log: @escaping (String) -> Void) { self.log = log }
 
 	/// Begin capturing to `<outBase>.system.wav` and `<outBase>.mic.wav`.
-	public func start(outBase: String, appName: String?) throws {
+	/// `micDeviceID` picks an input device; nil/empty, or one that isn't connected,
+	/// means the system default.
+	public func start(outBase: String, appName: String?, micDeviceID: String? = nil) throws {
 		guard !isRecording else { return }
 		systemURL = URL(fileURLWithPath: (outBase as NSString).expandingTildeInPath + ".system.wav")
 		micURL = URL(fileURLWithPath: (outBase as NSString).expandingTildeInPath + ".mic.wav")
@@ -132,38 +132,22 @@ public final class MeetingRecorder {
 			AVCaptureDevice.requestAccess(for: .audio) { _ in sem.signal() }
 			sem.wait()
 		}
-		micActive = false
-		let caf = URL(fileURLWithPath: NSTemporaryDirectory() + "me-mic-\(UUID().uuidString).caf")
-		micTempCAF = caf
-		if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
-			let micDevice = AVCaptureDevice.default(for: .audio) {
-			do {
-				let input = try AVCaptureDeviceInput(device: micDevice)
-				if micSession.canAddInput(input) { micSession.addInput(input) }
-				if micSession.canAddOutput(micFileOutput) { micSession.addOutput(micFileOutput) }
-				micSession.startRunning()
-				micFileOutput.startRecording(to: caf, outputFileType: .caf, recordingDelegate: micDelegate)
-				micActive = true
-				log("mic: \(micDevice.localizedName)")
-			} catch {
-				log("mic capture failed to start: \(error.localizedDescription)")
-			}
-		} else {
-			log("microphone unavailable or not authorized - mic track will be empty")
+		mic = nil
+		if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+			let track = MicTrack(deviceID: micDeviceID, log: log)
+			track.onLoss = { [weak self] in self?.onCaptureLost?($0) }
+			if track.start() { mic = track }
 		}
+		if mic == nil { log("microphone unavailable or not authorized - mic track will be empty") }
 
 		// 6. Live level meters.
 		systemLevel = 0
-		micLevel = 0
 		if onLevel != nil {
 			let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "com.servika.meeting-engine.levels"))
 			t.schedule(deadline: .now(), repeating: 0.05)
 			t.setEventHandler { [weak self] in
 				guard let self = self else { return }
-				if self.micActive, let ch = self.micFileOutput.connection(with: .audio)?.audioChannels.first {
-					self.micLevel = dbNormFromDB(ch.averagePowerLevel)
-				}
-				self.onLevel?(self.systemLevel, self.micLevel)
+				self.onLevel?(self.systemLevel, self.mic?.level ?? 0)
 			}
 			t.resume()
 			levelTimer = t
@@ -172,6 +156,38 @@ public final class MeetingRecorder {
 		try check(AudioDeviceStart(aggID, ioProcID), "AudioDeviceStart")
 		isRecording = true
 		log("recording…")
+	}
+
+	/// Available input devices, for a settings picker.
+	public static func inputDevices() -> [InputDevice] { MicTrack.devices() }
+
+	/// Turn the recorded mic pieces (normally one) into the mic WAV. Returns its frames.
+	private func saveMic(_ pieces: [(url: URL, offset: TimeInterval)]) -> Int64 {
+		defer { for p in pieces { try? FileManager.default.removeItem(at: p.url) } }
+		try? FileManager.default.removeItem(at: micURL)
+		do {
+			if pieces.count == 1 {
+				try runProcess("/usr/bin/afconvert",
+					["-f", "WAVE", "-d", "LEI16", "-c", "1", pieces[0].url.path, micURL.path])
+			} else {
+				// Different devices can run at different rates: bring all to one first.
+				var wavs: [(url: URL, offset: TimeInterval)] = []
+				defer { for w in wavs { try? FileManager.default.removeItem(at: w.url) } }
+				for p in pieces {
+					let wav = p.url.deletingPathExtension().appendingPathExtension("wav")
+					do {
+						try runProcess("/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@48000", "-c", "1", p.url.path, wav.path])
+						wavs.append((wav, p.offset))
+					} catch { log("a piece of the mic track couldn't be read: \(error)") }
+				}
+				try joinWavPieces(wavs, sampleRate: 48_000, to: micURL)
+			}
+			normalizeWav16(micURL.path) // boost a quiet mic
+			return (try? AVAudioFile(forReading: micURL))?.length ?? 0
+		} catch {
+			log("mic conversion failed: \(error.localizedDescription)")
+			return 0
+		}
 	}
 
 	/// Stop capturing, finalize both files, and return them.
@@ -192,22 +208,10 @@ public final class MeetingRecorder {
 		AudioHardwareDestroyProcessTap(tapID)
 
 		var micFrames: Int64 = 0
-		if micActive {
-			micFileOutput.stopRecording()
-			_ = micDelegate.done.wait(timeout: .now() + 5) // wait for the file to finalize
-			micSession.stopRunning()
-			if let caf = micTempCAF {
-				try? FileManager.default.removeItem(at: micURL)
-				do {
-					try runProcess("/usr/bin/afconvert",
-						["-f", "WAVE", "-d", "LEI16", "-c", "1", caf.path, micURL.path])
-					normalizeWav16(micURL.path) // boost a quiet mic
-					if let f = try? AVAudioFile(forReading: micURL) { micFrames = f.length }
-				} catch {
-					log("mic conversion failed: \(error.localizedDescription)")
-				}
-				try? FileManager.default.removeItem(at: caf)
-			}
+		if let mic {
+			let pieces = mic.stop()
+			self.mic = nil
+			micFrames = saveMic(pieces)
 		}
 
 		let sysFrames = systemSink?.length ?? 0
@@ -234,19 +238,6 @@ public enum MeetingEngine {
 		try recorder.start(outBase: outBase, appName: appName)
 		Thread.sleep(forTimeInterval: seconds)
 		return recorder.stop()
-	}
-}
-
-/// Signals when AVCaptureAudioFileOutput has finished finalizing the mic file.
-final class MicRecordingDelegate: NSObject, AVCaptureFileOutputRecordingDelegate {
-	let done = DispatchSemaphore(value: 0)
-	func fileOutput(
-		_ output: AVCaptureFileOutput,
-		didFinishRecordingTo outputFileURL: URL,
-		from connections: [AVCaptureConnection],
-		error: Error?
-	) {
-		done.signal()
 	}
 }
 

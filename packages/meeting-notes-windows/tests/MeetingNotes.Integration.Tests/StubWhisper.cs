@@ -17,6 +17,9 @@ public sealed class StubWhisper
 
     private StubWhisper(string exePath) => ExePath = exePath;
 
+    /// <summary>Every argument list it was launched with, one run per line.</summary>
+    public string Args => File.Exists(ExePath + ".args") ? File.ReadAllText(ExePath + ".args") : "";
+
     /// <summary>A stub that transcribes both tracks the same way.</summary>
     public static StubWhisper Emitting(string dir, params (double Start, double End, string Text)[] segments) =>
         Emitting(dir, segments, segments);
@@ -39,6 +42,10 @@ public sealed class StubWhisper
 
     /// <summary>A stub that exits 0 without producing JSON (a silent track).</summary>
     public static StubWhisper Silent(string dir) => Create(dir, copyFrom: null, exitCode: 0);
+
+    /// <summary>A stub that can't read its input yet exits 0, as some whisper-cli builds do.</summary>
+    public static StubWhisper Unreadable(string dir) =>
+        Create(dir, copyFrom: null, exitCode: 0, stderr: "error: failed to read audio file");
 
     /// <summary>A stub that fails the way a broken/incompatible binary would.</summary>
     public static StubWhisper Failing(string dir, string message = "whisper: model load failed") =>
@@ -82,6 +89,7 @@ public sealed class StubWhisper
             ? $"""
                @echo off
                setlocal enabledelayedexpansion
+               echo %* >> "%~f0.args"
                set OF=
                set F=
                :loop
@@ -99,6 +107,7 @@ public sealed class StubWhisper
                """
             : $"""
                #!/bin/sh
+               echo "$*" >> "$0.args"
                OF=""
                F=""
                while [ $# -gt 0 ]; do

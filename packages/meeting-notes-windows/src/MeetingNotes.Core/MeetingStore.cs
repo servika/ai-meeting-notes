@@ -26,7 +26,7 @@ public sealed class MeetingStore(string meetingsFolder)
     public string WriteNote(
         string title, DateTime date, string audioBase, int durationSeconds,
         int speakerCount, string summary, string transcript, string appVersion,
-        string audioExt = "wav", string summaryModel = "")
+        string audioExt = "wav", string summaryModel = "", string model = "")
     {
         Directory.CreateDirectory(meetingsFolder);
         var path = NotePath(title);
@@ -36,7 +36,7 @@ public sealed class MeetingStore(string meetingsFolder)
         var body = NoteFormat.BuildNote(
             title, date.ToString(DateFormat, CultureInfo.InvariantCulture),
             audioBase, durationSeconds, speakerCount, summary, transcript, appVersion,
-            audioExt, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(title),
+            audioExt, model: model, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(title),
             people: ReadPeople(title), source: ReadSource(title));
         File.WriteAllText(path, body);
         return path;
@@ -57,6 +57,16 @@ public sealed class MeetingStore(string meetingsFolder)
     {
         var path = NotePath(title);
         return File.Exists(path) ? NoteFormat.FrontmatterValue("source", File.ReadAllText(path)) ?? "" : "";
+    }
+
+    /// <summary>The summary on disk and the model that wrote it ("" when none).</summary>
+    public (string Summary, string Model) ReadSummary(string title)
+    {
+        var path = NotePath(title);
+        if (!File.Exists(path)) return ("", "");
+        var content = File.ReadAllText(path);
+        var summary = NoteFormat.ExtractSummary(content);
+        return (summary, summary.Length == 0 ? "" : NoteFormat.FrontmatterValue("summary_model", content) ?? "");
     }
 
     /// <summary>The participants (<c>people:</c>) currently on disk for a meeting.</summary>

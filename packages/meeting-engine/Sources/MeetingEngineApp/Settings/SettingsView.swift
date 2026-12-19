@@ -9,6 +9,7 @@ struct SettingsView: View {
 				StorageSection()
 				RecordingSection()
 				ExperimentalSection()
+				DiagnosticsSection()
 			}
 			.formStyle(.grouped)
 			.tabItem { Label("General", systemImage: "folder") }

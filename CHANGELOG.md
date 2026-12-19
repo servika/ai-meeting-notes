@@ -14,6 +14,23 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.45.0] - 2026-12-19
+
+Brings over what only the Windows app had.
+
+#### Added
+- **Microphone picker** (Settings → General → Recording). Choose which mic to
+  record; if it isn't connected, the system default is used.
+- **A microphone that drops out mid-meeting is reconnected and reported.** When a
+  headset disconnects or a USB mic is unplugged, the app reopens it (or the default
+  mic) and keeps recording, with the gap left silent so the transcript's times stay
+  right. A banner and a notification tell you, including when it couldn't be
+  reconnected.
+- **Diagnostic log** (Settings → General → Troubleshooting, **off by default**).
+  Records devices, processing steps, meeting titles and errors - no audio,
+  transcripts or note contents - in `~/Library/Logs/AI Meeting Notes`.
+- **More meeting languages to pin**: 24 instead of 5, the same list as on Windows.
+
 ### [0.44.0] - 2026-12-19
 
 #### Added
@@ -895,6 +912,34 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.11.0] - 2026-12-19
+
+Brings over what only the macOS app had, and fixes compressed recordings.
+
+#### Added
+- **Silence is skipped (voice detection).** The Silero VAD model is now bundled and
+  used for transcription: faster, and less text invented over silent stretches.
+- **Whisper model per language** (Settings) - e.g. large-v3 for Ukrainian and a
+  smaller model for the rest. With a single override, auto-detect uses it too.
+- **Summary prompt per model.** Built-in prompts are now tuned for Qwen, Llama and
+  gpt-oss, and your own prompt is kept separately for each model. An existing custom
+  prompt stays with the model you're using.
+- **Compress audio** for an existing meeting (toolbar and right-click), without
+  re-transcribing.
+- **Notes record which speech model made the transcript** (`model:`), as on macOS.
+
+#### Fixed
+- **Compressed (M4A) recordings can be re-generated and trimmed.** whisper can't
+  read M4A, so re-generating one failed, and trimming refused it. They are now
+  decoded first, and the note keeps its `.m4a` links.
+- **A failed summary no longer erases the previous one.** Re-generating while the
+  summary model is down keeps the old summary and the model credited for it.
+- **Audio whisper can't read is reported as an error** instead of quietly becoming
+  an empty transcript.
+- **Stop processing really stops whisper**, which used to keep running in the
+  background.
+- Transcribing no longer leaves `.json` files in the recordings folder.
 
 ### [0.10.0] - 2026-12-17
 

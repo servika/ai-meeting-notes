@@ -11,23 +11,19 @@ See [CHANGELOG.md](CHANGELOG.md) for what's already shipped.
 
 ## Known bugs
 
-- **Windows: transcription/summary silently produce an empty note.** Reported on the
-  Windows app: a recording where the mic track is silent (system audio fine) finishes
-  with a note but an empty transcript and summary. Two root causes in the C# port:
-  1. **`WhisperTranscriber.RunAsync` drains stderr but never stdout**
-     (`packages/meeting-notes-windows/.../WhisperTranscriber.cs`). With
-     `RedirectStandardOutput = true` and nobody reading it, whisper-cli's stdout fills
-     the OS pipe buffer on a real meeting and the process **deadlocks** on write, so
-     `WaitForExitAsync` hangs; near-silent/short tracks slip under the buffer and
-     "succeed" with no output. Fix: read stdout and stderr concurrently (or pass
-     `--no-prints`).
-  2. **`if (!File.Exists(jsonPath)) return []`** swallows a missing JSON as "no
-     speech", so a whisper failure (or output written elsewhere) yields an empty note
-     with no error or log. Fix: surface a real error/log when whisper exits clean but
-     produced no JSON.
-  Also port the two macOS transcription fixes shipped in 0.29.0 to the Windows
-  `Transcriber.cs` (same gaps exist there): honor the per-language model override
-  under `auto`, and the cross-track echo dedup for in-person/speakerphone meetings.
+_None open._
+
+## Parity between the apps
+
+What one app has and the other doesn't (everything else is aligned as of
+macOS 0.45.0 / Windows 0.11.0):
+
+- **Windows: recognize speakers** (experimental on macOS). Port `Diarizer`; needs the
+  sherpa-onnx Windows binary plus its two ONNX models.
+- **Windows: Parakeet engine** (experimental on macOS). Needs our `parakeet-json`
+  helper built for Windows in CI.
+- **Calendar check for detected meetings** (macOS only) - on hold with the rest of
+  the calendar integration.
 
 ## Windows app (active)
 
@@ -343,6 +339,12 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 
 ## Completed
 
+- **Feature parity** (macOS 0.45.0, Windows 0.11.0) - Windows got voice detection,
+  a model per language, a prompt per summary model, Compress audio, and working
+  re-generate/trim for M4A; macOS got the microphone picker, mic reconnection, the
+  diagnostic log and the full language list. Also closes the Windows "silently empty
+  note" bug: unreadable audio is now an error.
+
 - **macOS: participants field in the record panel** (macOS 0.44.0) - add people
   while recording, parity with Windows 0.9.0.
 
@@ -454,10 +456,6 @@ exits after each transcription.)
 - **Safer storage for the Claude API key.**
   Currently stored in UserDefaults as plaintext. The Keychain was the obvious
   candidate but isn't wanted (2026-12) - where to keep it instead is still open.
-- **Add more meeting languages.**
-  Keep **Auto-detect** as an option (decided - it stays). Expand the explicit
-  language list in `meetingLanguages` beyond English/Ukrainian in a future
-  release, so users can pin other languages for best transcription quality.
 - **Chat over meetings (RAG).**
   Ask questions across the meeting archive.
 - **Idea (undecided): local MCP server over the notes folder.**

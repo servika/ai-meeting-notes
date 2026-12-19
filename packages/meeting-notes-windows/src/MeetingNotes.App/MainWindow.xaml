@@ -82,6 +82,7 @@
                                 <ComboBoxItem Content="English" />
                                 <ComboBoxItem Content="Ukrainian" />
                                 <ComboBoxItem Content="Polish" />
+                                <ComboBoxItem Content="Croatian" />
                                 <ComboBoxItem Content="German" />
                                 <ComboBoxItem Content="French" />
                                 <ComboBoxItem Content="Spanish" />
@@ -217,6 +218,7 @@
                             <ContextMenu>
                                 <MenuItem Header="Re-generate" Click="OnRegenerate" />
                                 <MenuItem Header="Trim recording…" Click="OnTrimRecording" />
+                                <MenuItem Header="Compress audio" Click="OnCompressAudio" />
                                 <MenuItem Header="Rename…" Click="OnRename" />
                                 <Separator />
                                 <MenuItem Header="Delete" Click="OnDelete" />
@@ -261,6 +263,10 @@
                                 </ui:Button>
                                 <ui:Button ToolTip="Trim the end off a forgotten recording" Margin="6,0,0,0" Click="OnTrimRecording">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C6;" FontSize="16" />
+                                </ui:Button>
+                                <ui:Button x:Name="CompressButton" Visibility="Collapsed" Margin="6,0,0,0" Click="OnCompressAudio"
+                                           ToolTip="Compress audio to save space (no re-transcribing)">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE73F;" FontSize="16" />
                                 </ui:Button>
                                 <ui:Button ToolTip="Rename" Margin="6,0,0,0" Click="OnRename">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AC;" FontSize="16" />
@@ -425,6 +431,13 @@
                                 </DockPanel>
                                 <ProgressBar x:Name="DownloadProgress" Height="4" Minimum="0" Maximum="1" Margin="0,4,0,0" />
 
+                                <TextBlock Text="Model per language (optional)" Margin="0,10,0,2" />
+                                <StackPanel x:Name="LanguageModelsPanel" />
+                                <ui:Button Content="Add language" Margin="0,4,0,0" Click="OnAddLanguageModel" />
+                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Text="E.g. large-v3 for Ukrainian. Other languages use the model above." />
+
                                 <TextBlock Text="whisper-cli.exe" Margin="0,10,0,2" />
                                 <DockPanel>
                                     <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseWhisper" />
@@ -446,17 +459,20 @@
                                 <CheckBox x:Name="SummarizeCheck" Content="Summarize" IsChecked="True" />
 
                                 <TextBlock Text="Summary engine" Margin="0,10,0,2" />
-                                <ComboBox x:Name="EngineBox" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                <ComboBox x:Name="EngineBox" SelectedIndex="0" HorizontalAlignment="Stretch"
+                                          SelectionChanged="OnSummaryModelChanged">
                                     <ComboBoxItem Content="None" />
                                     <ComboBoxItem Content="Ollama" />
                                     <ComboBoxItem Content="Claude" />
                                 </ComboBox>
                                 <TextBlock Text="Ollama URL / model" Margin="0,10,0,2" />
                                 <ui:TextBox x:Name="OllamaUrlBox" Text="http://localhost:11434" />
-                                <ui:TextBox x:Name="OllamaModelBox" Text="qwen2.5:7b" Margin="0,4,0,0" />
+                                <ui:TextBox x:Name="OllamaModelBox" Text="qwen2.5:7b" Margin="0,4,0,0"
+                                            LostFocus="OnSummaryModelChanged" />
                                 <TextBlock Text="Claude API key / model" Margin="0,10,0,2" />
                                 <PasswordBox x:Name="ClaudeKeyBox" />
-                                <ui:TextBox x:Name="ClaudeModelBox" Text="claude-opus-4-8" Margin="0,4,0,0" />
+                                <ui:TextBox x:Name="ClaudeModelBox" Text="claude-opus-4-8" Margin="0,4,0,0"
+                                            LostFocus="OnSummaryModelChanged" />
 
                                 <TextBlock Text="Audio after transcription" Margin="0,10,0,2" />
                                 <ComboBox x:Name="AudioRetentionBox" SelectedIndex="0" HorizontalAlignment="Stretch">
@@ -482,10 +498,13 @@
                                     <ui:Button Content="Clear log" Margin="6,0,0,0" Click="OnClearLog" />
                                 </StackPanel>
 
-                                <TextBlock Text="Summary prompt" Margin="0,10,0,2" />
+                                <TextBlock x:Name="PromptLabel" Text="Summary prompt" Margin="0,10,0,2" />
                                 <ui:TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap"
                                             Height="80" VerticalScrollBarVisibility="Auto"
-                                            PlaceholderText="Default prompt (leave empty to use built-in)" />
+                                            PlaceholderText="Leave empty to use the built-in prompt for this model" />
+                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Text="Kept separately for each summary model." />
 
                                 <TextBlock Text="Theme" Margin="0,10,0,2" />
                                 <ComboBox x:Name="ThemeBox" SelectedIndex="0" HorizontalAlignment="Stretch"

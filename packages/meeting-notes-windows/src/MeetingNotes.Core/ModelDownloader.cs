@@ -45,6 +45,23 @@ public sealed class ModelDownloader(HttpClient http)
         return exe; // fall back to PATH
     }
 
+    /// <summary>The Silero VAD model bundled next to the app, or null when it isn't there.</summary>
+    public static string? ResolveVadModel() =>
+        new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, VadModelFile),
+            Path.Combine(AppContext.BaseDirectory, "vendor", VadModelFile),
+        }.FirstOrDefault(File.Exists);
+
+    public const string VadModelFile = "ggml-silero-v5.1.2.bin";
+
+    /// <summary>Short model name from its path: "…/ggml-large-v3.bin" → "large-v3".</summary>
+    public static string DisplayName(string modelPath)
+    {
+        var name = Path.GetFileNameWithoutExtension(modelPath);
+        return name.StartsWith("ggml-", StringComparison.Ordinal) ? name[5..] : name;
+    }
+
     /// <summary>Download a model to <see cref="ModelsDir"/>, reporting 0…1 progress. Returns the path.</summary>
     public async Task<string> DownloadAsync(
         string model, IProgress<double>? progress = null, CancellationToken ct = default)
