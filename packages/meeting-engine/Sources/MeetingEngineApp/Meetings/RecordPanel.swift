@@ -4,10 +4,12 @@ import AppKit
 struct RecordPanel: View {
 	@EnvironmentObject var controller: RecordingController
 	@EnvironmentObject var settings: AppSettings
+	@EnvironmentObject var store: MeetingStore
 	@EnvironmentObject var detector: MeetingDetector
 	/// The personal note being typed during a live recording (sent on ⏎).
 	@State private var noteDraft = ""
 	@FocusState private var noteFieldFocused: Bool
+	@FocusState private var peopleFieldFocused: Bool
 	/// The import form, once a file has been picked.
 	@State private var importRequest: RecordingController.ImportRequest?
 
@@ -86,6 +88,22 @@ struct RecordPanel: View {
 				.help("Transcribe and summarize an existing recording (MP3, M4A, WAV, AAC, FLAC) - ⌘O")
 			}
 
+			// Who's on the call: saved into the note's `people:` on ⏎ or when leaving
+			// the field, so transcription and the summary get the names.
+			if controller.isRecording {
+				HStack(spacing: 6) {
+					Image(systemName: "person.2").foregroundStyle(.secondary)
+					TextField("Participants (comma-separated)", text: $controller.recordingPeopleDraft)
+						.textFieldStyle(.roundedBorder)
+						.focused($peopleFieldFocused)
+						.onSubmit { controller.saveRecordingPeople() }
+					if controller.recordingPeopleChanged {
+						Button("Save") { controller.saveRecordingPeople() }.controlSize(.small)
+					}
+				}
+				.help("Who takes part - saved in the note, given to transcription and the summary (⏎)")
+			}
+
 			// Jot something down mid-meeting: it lands in the note under "My notes",
 			// stamped with the time it was written, and the summary takes it into
 			// account. Only while recording - afterwards the meeting's Notes tab is
@@ -143,6 +161,11 @@ struct RecordPanel: View {
 			if controller.isRecording { detector.dismiss() }
 			noteDraft = ""
 		}
+		.onChange(of: peopleFieldFocused) {
+			if !peopleFieldFocused { controller.saveRecordingPeople() }
+		}
+		// The same list can be edited under the meeting's title - keep in step.
+		.onChange(of: store.meetings) { controller.syncRecordingPeople() }
 		// "Add a Note…" in the menu bar brings the window up with the cursor already
 		// in the field - you're in your meeting app, not in ours, when you need it.
 		.onReceive(NotificationCenter.default.publisher(for: .focusPersonalNote)) { _ in

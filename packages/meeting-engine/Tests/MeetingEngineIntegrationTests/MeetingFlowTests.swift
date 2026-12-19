@@ -123,6 +123,43 @@ final class MeetingFlowTests: XCTestCase {
 		XCTAssertTrue(controller.status.hasPrefix("✅"), controller.status)
 	}
 
+	func testParticipantsTypedInTheRecordPanelReachTheLiveNote() throws {
+		controller.stamp = "2026-06-24 10-00-00"
+		controller.activeID = notePath.path
+		controller.isRecording = true
+		let before = try noteContent()
+
+		controller.recordingPeopleDraft = " Alice, Bob ,alice"
+		XCTAssertTrue(controller.recordingPeopleChanged)
+		controller.saveRecordingPeople()
+		XCTAssertEqual(RecordingController.people(in: try noteContent()), ["Alice", "Bob"])
+		XCTAssertEqual(controller.recordingPeopleDraft, "Alice, Bob")
+		XCTAssertFalse(controller.recordingPeopleChanged)
+
+		// Edited under the meeting's title: an unedited field follows, and saving it
+		// again doesn't bring the old list back.
+		store.savePeople(["Carol"], for: meeting())
+		controller.saveRecordingPeople()
+		XCTAssertEqual(RecordingController.people(in: try noteContent()), ["Carol"])
+		controller.syncRecordingPeople()
+		XCTAssertEqual(controller.recordingPeopleDraft, "Carol")
+
+		// Unsaved typing survives a change on disk.
+		controller.recordingPeopleDraft = "Carol, Dan"
+		store.savePeople(["Eve"], for: meeting())
+		controller.syncRecordingPeople()
+		XCTAssertEqual(controller.recordingPeopleDraft, "Carol, Dan")
+
+		// Clearing the field removes the key; nothing is written once stopped.
+		controller.recordingPeopleDraft = ""
+		controller.saveRecordingPeople()
+		XCTAssertEqual(try noteContent(), before)
+		controller.isRecording = false
+		controller.recordingPeopleDraft = "Late"
+		controller.saveRecordingPeople()
+		XCTAssertEqual(try noteContent(), before)
+	}
+
 	func testRenamingWhileProcessingUpdatesTheRenamedNoteInsteadOfDuplicatingIt() throws {
 		useWhisper(try StubWhisper.emitting(in: vault,
 			system: [(0, 2, "Transcribed after the rename.")], mic: [], delay: 1))

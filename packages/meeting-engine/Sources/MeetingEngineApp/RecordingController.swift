@@ -19,9 +19,16 @@ final class RecordingController: ObservableObject {
 	@Published var activeID: String?
 	/// How many personal notes you've jotted into the current recording (UI feedback).
 	@Published private(set) var personalNoteCount = 0
+	/// The record panel's participants field. Lives here rather than in the view so
+	/// stopping from anywhere (menu bar, auto-stop) still saves what was typed.
+	@Published var recordingPeopleDraft = ""
+	/// The participants in the recorded meeting's note, as last read or written.
+	@Published private(set) var recordingPeople: [String] = []
 
 	private var recorder: MeetingRecorder?
-	private var stamp = ""
+	/// Timestamp naming the current recording. Internal so the tests can stand in
+	/// for a live recording.
+	var stamp = ""
 	private var procTimer: Timer?
 	// Auto-stop watchdog (for a recording the user forgot to stop).
 	private var watchdog: Timer?
@@ -77,6 +84,8 @@ final class RecordingController: ObservableObject {
 			recorder = r
 			isRecording = true
 			personalNoteCount = 0
+			recordingPeopleDraft = ""
+			recordingPeople = []
 			startWatchdog()
 			status = "Recording… click Stop when the meeting ends."
 			// Show the new meeting in the list immediately (and select it), so it's
@@ -95,6 +104,7 @@ final class RecordingController: ObservableObject {
 
 	func stop() {
 		guard let r = recorder else { return }
+		saveRecordingPeople()   // typed but never confirmed with Return
 		stopWatchdog()
 		isRecording = false
 		busy = true
@@ -463,6 +473,46 @@ final class RecordingController: ObservableObject {
 		Self.appendPersonalNote(line, to: url, at: Date().timeIntervalSince(recordStart ?? Date()))
 		personalNoteCount += 1
 		store.reload(folder: dir)
+	}
+
+	/// The note of the meeting being recorded (nil when not recording).
+	private var recordingNoteURL: URL? {
+		guard isRecording, let dir = settings.meetingsDirURL else { return nil }
+		return currentNoteURL(audioBase: "recordings/Meeting \(stamp)", in: dir,
+			fallback: dir.appendingPathComponent("Meeting \(stamp).md"))
+	}
+
+	/// The record panel's participants field differs from what's in the note.
+	var recordingPeopleChanged: Bool {
+		Self.parsePeopleInput(recordingPeopleDraft) != recordingPeople
+	}
+
+	/// Write the participants typed in the record panel into the live note's
+	/// `people:`, where the pipeline reads them once the recording stops. Does
+	/// nothing when the field is unedited, so it can't undo a change made elsewhere.
+	func saveRecordingPeople() {
+		guard recordingPeopleChanged, let url = recordingNoteURL,
+			let content = try? String(contentsOf: url, encoding: .utf8) else { return }
+		let people = Self.parsePeopleInput(recordingPeopleDraft)
+		do {
+			try Self.noteWithPeople(content, people).write(to: url, atomically: true, encoding: .utf8)
+		} catch {
+			status = "Couldn't save participants: \(error.localizedDescription)"
+			return
+		}
+		recordingPeople = people
+		recordingPeopleDraft = people.joined(separator: ", ")
+		store.reload(folder: url.deletingLastPathComponent())
+	}
+
+	/// Pick up participants edited elsewhere (under the meeting's title, or in
+	/// Obsidian) - unless the field holds edits that aren't saved yet.
+	func syncRecordingPeople() {
+		guard !recordingPeopleChanged, let url = recordingNoteURL else { return }
+		let onDisk = people(at: url)
+		guard onDisk != recordingPeople else { return }
+		recordingPeople = onDisk
+		recordingPeopleDraft = onDisk.joined(separator: ", ")
 	}
 
 	/// Append `- [m:ss] text` to a note's `## My notes`, keeping what's already

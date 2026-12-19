@@ -14,6 +14,16 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.44.0] - 2026-12-19
+
+#### Added
+- **Add participants while recording.** The record panel now has a
+  **Participants** field during a recording, next to the personal-note one (as on
+  Windows). Type names separated by commas; Return, Save, leaving the field, or
+  stopping the recording saves them into the meeting's `people:`, so transcription
+  and the summary get the names. It stays in step with the field under the
+  meeting title.
+
 ### [0.43.0] - 2026-12-17
 
 #### Added

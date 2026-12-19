@@ -232,10 +232,10 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 ## Capture & product (the "Notion-grade" roadmap)
 
 - **Meetings by person.** Participants are stored as `people:` (macOS 0.42.0,
-  Windows 0.9.0). Next: a "People" filter / grouping in the meetings list (all
-  meetings with X - 1:1 prep, stakeholder tracking), and pre-filling `people:` from
-  the calendar event's attendees (macOS already reads the current event via
-  `CalendarMonitor`). Later, names from Zoom / Teams / Meet.
+  Windows 0.9.0). Next: a "People" filter in the meetings list (all meetings with
+  X - 1:1 prep, stakeholder tracking). Later, names from Zoom / Teams / Meet.
+  **Calendar integration is on hold** (decided 2026-12-19): no pre-filling
+  `people:` from event attendees for now.
 
 - **Product shape decided: the desktop app is the product; output is a folder of
   Markdown.** Obsidian is an *optional viewer* of that folder, not a dependency -
@@ -342,6 +342,9 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
   meeting.
 
 ## Completed
+
+- **macOS: participants field in the record panel** (macOS 0.44.0) - add people
+  while recording, parity with Windows 0.9.0.
 
 - **Import an existing audio file** (macOS 0.43.0, Windows 0.10.0) - MP3/M4A/WAV/AAC/FLAC
   become ordinary meetings (`source: import`, one `Speaker` track). Video files
