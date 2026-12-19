@@ -39,20 +39,17 @@ the notes are just Markdown.
 
 Zero-setup capture of system audio + your mic via Core Audio process taps (**no
 virtual audio device**), automatic language detection, "You vs. Them" diarization,
-AI summaries, personal notes you can jot mid-meeting, and a built-in meetings
-library.
+AI summaries, participants and personal notes you can add mid-meeting, import of
+existing audio files, and a built-in meetings library.
 
 **[Download the latest `.dmg`](https://servika.github.io/ai-meeting-notes/)** -
 signed & notarized, opens with no Gatekeeper warning. Details:
 **[packages/meeting-engine/README.md](packages/meeting-engine/README.md)**.
 
-### 🪟 Windows (paused)
+### 🪟 Windows (beta)
 
-> **Builds are temporarily paused** while the Windows build environment is
-> unavailable. The source stays in the repo and earlier
-> [beta releases](https://github.com/servika/ai-meeting-notes/releases?q=win&expanded=true)
-> remain downloadable, but new builds aren't being produced and the port isn't
-> currently maintained.
+**[Download the installer](https://servika.github.io/ai-meeting-notes/)** - not
+code-signed yet, so Windows SmartScreen warns on first run.
 
 The same record → transcribe → summarize flow, capturing system audio via WASAPI
 loopback + the mic via WASAPI - also **no virtual audio device**. Self-contained
