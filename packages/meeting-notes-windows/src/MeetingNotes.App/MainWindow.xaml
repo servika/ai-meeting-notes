@@ -45,6 +45,9 @@
                                         <Setter Property="Text" Value="&#xE895;" />
                                         <Setter Property="Foreground" Value="#FF8C00" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, FallbackValue=False}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
@@ -53,16 +56,30 @@
                         <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                                    FontWeight="SemiBold" />
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock FontSize="11" Text="{Binding Subtitle}"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock FontSize="11" Margin="6,0,0,0" Foreground="#FF8C00">
+                            <TextBlock FontSize="11" Text="{Binding Subtitle}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, FallbackValue=False}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock FontSize="11" Margin="6,0,0,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Text" Value="{Binding State}" />
+                                        <Setter Property="Foreground" Value="#FF8C00" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Outdated}" Value="True">
                                                 <Setter Property="Text" Value="outdated" />
                                                 <Setter Property="ToolTip" Value="Generated with an older version - re-generate for a better result" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, FallbackValue=False}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -415,19 +432,19 @@
 
                         <!-- Tabbed content: Summary / Transcript / Markdown -->
                         <TabControl x:Name="DetailTabs">
-                            <TabItem MinWidth="0" Padding="14,8" Header="Summary">
-                                <ui:Card Padding="0">
+                            <TabItem Header="Summary">
+                                <ui:Card Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
                                     <FlowDocumentScrollViewer x:Name="SummaryView" VerticalScrollBarVisibility="Auto"
                                                               IsToolBarVisible="False" />
                                 </ui:Card>
                             </TabItem>
-                            <TabItem MinWidth="0" Padding="14,8" Header="Transcript">
-                                <ui:Card Padding="0">
+                            <TabItem Header="Transcript">
+                                <ui:Card Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
                                     <FlowDocumentScrollViewer x:Name="TranscriptView" VerticalScrollBarVisibility="Auto"
                                                               IsToolBarVisible="False" />
                                 </ui:Card>
                             </TabItem>
-                            <TabItem MinWidth="0" Padding="14,8" Header="My notes">
+                            <TabItem Header="My notes">
                                 <DockPanel>
                                     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                                         <ui:Button Content="Save" DockPanel.Dock="Right" Appearance="Primary"
@@ -439,7 +456,7 @@
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                    Text="Your own notes, participants, links. Never rewritten by the app; re-generate hands them to the summary as your emphasis." />
                                     </DockPanel>
-                                    <ui:Card Padding="0">
+                                    <ui:Card Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
                                         <ui:TextBox x:Name="MyNotesBox" TextChanged="OnMyNotesChanged"
                                                     VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
                                                     FontFamily="Segoe UI" AcceptsReturn="True"
@@ -448,8 +465,8 @@
                                     </ui:Card>
                                 </DockPanel>
                             </TabItem>
-                            <TabItem MinWidth="0" Padding="14,8" Header="Markdown">
-                                <ui:Card Padding="0">
+                            <TabItem Header="Markdown">
+                                <ui:Card Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
                                     <ui:TextBox x:Name="DetailBox" IsReadOnly="True"
                                                 VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
                                                 FontFamily="Cascadia Mono, Consolas" AcceptsReturn="True"
@@ -477,7 +494,8 @@
 
             <!-- ===================== SETTINGS OVERLAY ===================== -->
             <Border x:Name="SettingsOverlay" Visibility="Collapsed" Background="#99000000">
-                <Border Width="600" MaxHeight="620" CornerRadius="8" Margin="0,8" HorizontalAlignment="Center"
+                <!-- Wide enough for the four tabs (the theme makes each 180) on one row -->
+                <Border MaxWidth="790" MaxHeight="620" CornerRadius="8" Margin="8"
                         Background="{DynamicResource ApplicationBackgroundBrush}">
                     <DockPanel Margin="18">
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -485,7 +503,7 @@
                             <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </DockPanel>
                         <TabControl>
-                            <TabItem MinWidth="0" Padding="14,8" Header="General">
+                            <TabItem Header="General">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="4,8,12,4">
                                         <TextBlock Text="Notes folder" Margin="0,0,0,2" />
@@ -522,7 +540,7 @@
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>
-                            <TabItem MinWidth="0" Padding="14,8" Header="Transcription">
+                            <TabItem Header="Transcription">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="4,8,12,4">
                                         <CheckBox x:Name="TranscribeCheck" Content="Transcribe recordings" IsChecked="True" Checked="OnStageToggled" Unchecked="OnStageToggled" />
@@ -559,7 +577,7 @@
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>
-                            <TabItem MinWidth="0" Padding="14,8" Header="Summary">
+                            <TabItem Header="Summary">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="4,8,12,4">
                                         <CheckBox x:Name="SummarizeCheck" Content="Summarize transcripts" IsChecked="True" Checked="OnStageToggled" Unchecked="OnStageToggled" />
@@ -605,7 +623,7 @@
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>
-                            <TabItem MinWidth="0" Padding="14,8" Header="About">
+                            <TabItem Header="About">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="4,8,12,4">
                                         <TextBlock Text="AI Meeting Notes" FontSize="16" FontWeight="SemiBold" />

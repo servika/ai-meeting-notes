@@ -935,6 +935,7 @@ First release of the standalone macOS app.
 
 #### Fixed
 - The Settings window is no longer see-through, and its tabs fit on one row.
+- The selected meeting is readable in the list, and Summary / Transcript start at the top.
 - The version is shown without the long commit hash after it, also in new notes.
 
 ### [0.13.0] - 2026-12-22
