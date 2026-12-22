@@ -41,6 +41,32 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
+    /// <summary>Offer the participants whose name is being typed in the search box.</summary>
+    private void ShowPersonSuggestions(string query)
+    {
+        PersonSuggestions.Children.Clear();
+        foreach (var (name, count) in MeetingSearch.Suggestions(query, _allMeetings))
+        {
+            if (name.Equals(_person, StringComparison.OrdinalIgnoreCase)) continue;
+            var button = new Wpf.Ui.Controls.Button
+            {
+                Content = new TextBlock { Text = $"{name} ({count})", TextTrimming = TextTrimming.CharacterEllipsis },
+                Icon = new Wpf.Ui.Controls.SymbolIcon(Wpf.Ui.Controls.SymbolRegular.Person24),
+                FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 4, 0, 0),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                ToolTip = "Show meetings with " + name,
+            };
+            AutomationProperties.SetName(button, "Only meetings with " + name);
+            button.Click += (_, _) =>
+            {
+                _person = name;
+                SearchBox.Text = "";   // refills the list
+            };
+            PersonSuggestions.Children.Add(button);
+        }
+    }
+
     private void OnClearPersonFilter(object sender, RoutedEventArgs e) => FilterByPerson(null);
 
     private void ShowPeopleChips(List<string> people)

@@ -18,6 +18,9 @@ public sealed record Meeting(
 {
     /// <summary>Participants (<c>people:</c> frontmatter).</summary>
     public IReadOnlyList<string> People { get; init; } = [];
+
+    /// <summary>What the search box looks in (see <see cref="MeetingSearch"/>).</summary>
+    internal string SearchText { get; init; } = "";
 }
 
 /// <summary>
@@ -162,9 +165,10 @@ public sealed class MeetingStore(string meetingsFolder)
             var speakers = ParseInt(NoteFormat.FrontmatterValue("speakers", content));
             var date = ParseDate(NoteFormat.FrontmatterValue("date", content))
                        ?? File.GetLastWriteTime(path);
+            var people = NoteFormat.People(content);
             meetings.Add(new Meeting(path, title, date, dur, ver, speakers,
                 NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{title}", folder, meetingsFolder)
-                { People = NoteFormat.People(content) });
+                { People = people, SearchText = MeetingSearch.Text(title, folder, people, content) });
         }
         return meetings.OrderByDescending(m => m.Date).ToList();
     }

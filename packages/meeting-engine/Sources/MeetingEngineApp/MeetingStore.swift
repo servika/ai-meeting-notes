@@ -13,7 +13,7 @@ struct Meeting: Identifiable, Hashable {
 	/// Fixed remote-speaker count for diarization (`speakers:` frontmatter);
 	/// 0 means Auto-estimate.
 	let speakerCount: Int
-	/// Lowercased title + body, for searching.
+	/// Lowercased text the search box looks in (see `MeetingSearch`).
 	let searchHay: String
 	/// Folder inside the meetings folder ("Clients/Acme"); "" at the top level.
 	var folder = ""
@@ -53,8 +53,9 @@ final class MeetingStore: ObservableObject {
 				// touches the file's mtime) never reorders the list.
 				let dateStr = RecordingController.frontmatterValue("date", in: content) ?? ""
 				let date = Self.dateFormatter.date(from: dateStr) ?? mod
-				let hay = (title + "\n" + content).lowercased()
-				return Meeting(id: url.path, url: url, title: title, modified: mod, date: date, durationSeconds: dur, appVersion: ver, speakerCount: speakers, searchHay: hay, folder: folder, people: RecordingController.people(in: content))
+				let people = RecordingController.people(in: content)
+				let hay = MeetingSearch.text(title: title, folder: folder, people: people, content: content)
+				return Meeting(id: url.path, url: url, title: title, modified: mod, date: date, durationSeconds: dur, appVersion: ver, speakerCount: speakers, searchHay: hay, folder: folder, people: people)
 			}
 			.sorted { $0.date > $1.date }
 	}

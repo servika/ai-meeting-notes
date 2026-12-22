@@ -198,6 +198,17 @@ public sealed class AppTests : IDisposable
         app.Menu("Alice (2)");
         Until("only their meetings", () => app.Shows("Budget") && app.Shows("Hiring") && !app.Shows("Retro"));
 
+        app.Click("ClearPersonFilter");
+        app.Type("SearchBox", "text retro");
+        Until("the search", () => app.Shows("Retro") && !app.Shows("Budget"));
+        app.Type("SearchBox", "zzz");
+        Until("no results", () => app.Shows("No meetings found"));
+        app.Type("SearchBox", "@ali");
+        Until("their meetings", () => app.Shows("Budget") && app.Shows("Hiring") && !app.Shows("Retro"));
+        Shot("search suggestions");
+        app.ClickNamed("Only meetings with Alice");
+        Until("the filter", () => app.Find("PersonFilterText")?.Name == "With Alice" && app.Value("SearchBox") == "");
+
         app.Get("FolderViewToggle").Patterns.SelectionItem.Pattern.Select();
         app.TreeItem("Budget").Patterns.SelectionItem.Pattern.Select();
         app.ClickNamed("Meetings with Bob Smith");

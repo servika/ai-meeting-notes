@@ -21,10 +21,9 @@ struct ContentView: View {
 	private var isFiltering: Bool { !query.isEmpty || person != nil }
 
 	private var filteredMeetings: [Meeting] {
-		let q = query.trimmingCharacters(in: .whitespaces).lowercased()
 		let person = person
 		return store.meetings.filter { m in
-			(q.isEmpty || m.searchHay.contains(q)) && (person.map { MeetingPeople.took($0, partIn: m) } ?? true)
+			MeetingSearch.matches(query, m) && (person.map { MeetingPeople.took($0, partIn: m) } ?? true)
 		}
 	}
 
@@ -47,6 +46,9 @@ struct ContentView: View {
 				}
 				.padding(.horizontal, 12).padding(.vertical, 6)
 				if let person { personFilterBar(person) }
+				ForEach(MeetingSearch.suggestions(query, in: store.meetings).filter { $0.name.lowercased() != person?.lowercased() }, id: \.name) {
+					suggestion($0)
+				}
 
 				List(selection: $selection) {
 					if asFolders {
@@ -67,7 +69,12 @@ struct ContentView: View {
 					}
 				}
 				.listStyle(.sidebar)
-				.searchable(text: $query, placement: .sidebar, prompt: "Search title or content")
+				.searchable(text: $query, placement: .sidebar, prompt: "Search, or @name for participants")
+				.overlay {
+					if isFiltering && filteredMeetings.isEmpty {
+						ContentUnavailableView("No meetings found", systemImage: "magnifyingglass")
+					}
+				}
 
 				Divider()
 				RecordPanel().environmentObject(controller).padding(14)
@@ -182,6 +189,22 @@ struct ContentView: View {
 		.padding(.horizontal, 10).padding(.vertical, 5)
 		.background(RoundedRectangle(cornerRadius: 8).fill(brand.opacity(0.15)))
 		.padding(.horizontal, 12).padding(.bottom, 6)
+	}
+
+	/// A participant whose name is being typed in the search box.
+	private func suggestion(_ p: MeetingPeople.Person) -> some View {
+		Button { personFilter = p.name; query = "" } label: {
+			HStack(spacing: 6) {
+				Image(systemName: "person").foregroundStyle(brand)
+				Text(p.name).lineLimit(1)
+				Spacer(minLength: 4)
+				Text("\(p.count)").foregroundStyle(.secondary)
+			}
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain).font(.callout)
+		.help("Show meetings with \(p.name)")
+		.padding(.horizontal, 22).padding(.vertical, 4)
 	}
 
 	// MARK: folders

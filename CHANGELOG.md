@@ -14,6 +14,18 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.48.0] - 2026-12-22
+
+#### Added
+- **Search by participant from the search box.** Typing a name suggests matching
+  participants; pick one to see only their meetings. `@ann` finds meetings Ann took part
+  in, not ones where she was only mentioned, and can be mixed with other words.
+
+#### Changed
+- Search finds notes with all the words you type, in any order, in the title, folder,
+  participants, your tags and the note's text. The note's technical properties no longer
+  match, so "meeting" doesn't find everything. It also says when nothing was found.
+
 ### [0.47.0] - 2026-12-22
 
 #### Added
@@ -937,6 +949,18 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.16.0] - 2026-12-22
+
+#### Added
+- **Search by participant from the search box.** Typing a name suggests matching
+  participants; pick one to see only their meetings. `@ann` finds meetings Ann took part
+  in, not ones where she was only mentioned, and can be mixed with other words.
+
+#### Changed
+- Search finds notes with all the words you type, in any order, in the title, folder,
+  participants, your tags and the note's text. The note's technical properties no longer
+  match, so "meeting" doesn't find everything. It also says when nothing was found.
 
 ### [0.15.0] - 2026-12-22
 

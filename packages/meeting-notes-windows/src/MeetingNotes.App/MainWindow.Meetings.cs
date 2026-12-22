@@ -59,10 +59,9 @@ public partial class MainWindow
         UpdatePersonFilter();
         var filtering = query.Length > 0 || _person is not null;
         var rows = _allMeetings.Where(m => _person is null || MeetingPeople.TookPart(_person, m))
-            .Where(m => query.Length == 0
-                || m.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (File.Exists(m.Path) && File.ReadAllText(m.Path).Contains(query, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+            .Where(m => MeetingSearch.Matches(query, m)).ToList();
+        ShowPersonSuggestions(query);
+        NothingFound.Visibility = filtering && rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _fillingList = true;
         if (_asFolders)
         {

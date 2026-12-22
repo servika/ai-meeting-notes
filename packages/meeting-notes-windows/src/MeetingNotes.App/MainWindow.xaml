@@ -115,7 +115,7 @@
                 <DockPanel Grid.Column="0" Margin="12,4,8,12">
 
                     <ui:TextBox x:Name="SearchBox" DockPanel.Dock="Top"
-                                PlaceholderText="Search meetings…"
+                                PlaceholderText="Search, or @name for participants"
                                 TextChanged="OnSearchChanged" />
 
                     <!-- Flat list or folders -->
@@ -146,6 +146,8 @@
                                        TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Border>
+
+                    <StackPanel x:Name="PersonSuggestions" DockPanel.Dock="Top" />
 
                     <!-- Bottom: record panel + settings/version footer -->
                     <StackPanel DockPanel.Dock="Bottom">
@@ -305,6 +307,9 @@
 
                     <!-- Fill: meeting list with rich rows -->
                     <Grid>
+                    <TextBlock x:Name="NothingFound" Text="No meetings found" Visibility="Collapsed"
+                               HorizontalAlignment="Center" Margin="0,24,0,0"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     <ListBox x:Name="MeetingList" Margin="0,8,0,0"
                              ContextMenuOpening="OnListMenuOpening"
                              SelectionChanged="OnMeetingSelected"
