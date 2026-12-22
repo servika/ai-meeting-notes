@@ -6,6 +6,7 @@ namespace MeetingNotes.Core.Tests;
 /// The log is opt-in and must never throw: it runs inside audio callbacks and the
 /// stop path, where an exception would cost the user their recording.
 /// </summary>
+[Collection(nameof(DiagnosticLogTests))]
 public sealed class DiagnosticLogTests : IDisposable
 {
     private readonly string _dir = Path.Combine(
@@ -126,3 +127,7 @@ public sealed class DiagnosticLogTests : IDisposable
         Assert.Equal(200, lines.Distinct().Count(l => l.Contains("line ")));
     }
 }
+
+/// <summary>The log is process-wide, so code under test elsewhere would write into it: run these alone.</summary>
+[CollectionDefinition(nameof(DiagnosticLogTests), DisableParallelization = true)]
+public sealed class DiagnosticLogCollection;
