@@ -186,7 +186,7 @@
 
                         <!-- Settings + version footer -->
                         <DockPanel Margin="0,12,0,0">
-                            <ui:Button DockPanel.Dock="Left" Click="OnOpenSettings" Appearance="Secondary">
+                            <ui:Button x:Name="SettingsButton" AutomationProperties.Name="Settings" DockPanel.Dock="Left" Click="OnOpenSettings" Appearance="Secondary">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE713;" Margin="0,0,6,0" />
                                     <TextBlock Text="Settings" />
@@ -312,23 +312,23 @@
                         <!-- Title + icon toolbar -->
                         <DockPanel DockPanel.Dock="Top" Margin="0,4,0,6">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <ui:Button ToolTip="Copy what this tab shows" Click="OnCopyNote">
+                                <ui:Button AutomationProperties.Name="Copy" ToolTip="Copy what this tab shows" Click="OnCopyNote">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button x:Name="RegenerateButton" ToolTip="Re-transcribe &amp; re-summarize" Margin="6,0,0,0" Click="OnRegenerate">
+                                <ui:Button x:Name="RegenerateButton" AutomationProperties.Name="Re-generate" ToolTip="Re-transcribe &amp; re-summarize" Margin="6,0,0,0" Click="OnRegenerate">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE72C;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button x:Name="TrimButton" ToolTip="Trim the end off a forgotten recording" Margin="6,0,0,0" Click="OnTrimRecording">
+                                <ui:Button x:Name="TrimButton" AutomationProperties.Name="Trim recording" ToolTip="Trim the end off a forgotten recording" Margin="6,0,0,0" Click="OnTrimRecording">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C6;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button x:Name="CompressButton" Visibility="Collapsed" Margin="6,0,0,0" Click="OnCompressAudio"
+                                <ui:Button x:Name="CompressButton" AutomationProperties.Name="Compress audio" Visibility="Collapsed" Margin="6,0,0,0" Click="OnCompressAudio"
                                            ToolTip="Compress audio to save space (no re-transcribing)">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE73F;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button ToolTip="Rename" Margin="6,0,0,0" Click="OnRename">
+                                <ui:Button x:Name="RenameButton" AutomationProperties.Name="Rename meeting" ToolTip="Rename" Margin="6,0,0,0" Click="OnRename">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AC;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button x:Name="DeleteButton" ToolTip="Delete meeting" Margin="6,0,0,0" Click="OnDelete">
+                                <ui:Button x:Name="DeleteButton" AutomationProperties.Name="Delete meeting" ToolTip="Delete meeting" Margin="6,0,0,0" Click="OnDelete">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;" FontSize="16" />
                                 </ui:Button>
                             </StackPanel>

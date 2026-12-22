@@ -40,3 +40,67 @@ jobs:
       # Whole-flow tests: stub whisper CLI + stub summary server over a temp vault.
       - name: Test (Integration)
         run: dotnet test tests/MeetingNotes.Integration.Tests/MeetingNotes.Integration.Tests.csproj -c Release --no-build --verbosity normal
+
+  # The real app on a real Windows desktop: records a spoken call from a virtual sound
+  # card, transcribes it with the bundled whisper, and updates from the last release.
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/meeting-notes-windows
+        shell: pwsh
+    env:
+      MN_SHOTS: ${{ github.workspace }}/shots
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Virtual sound card
+        uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a
+
+      - name: Build the app, installer and tests
+        run: |
+          $v = (Get-Content VERSION).Trim()
+          choco install innosetup -y --no-progress
+          ./scripts/build-app.ps1
+          if (-not (Test-Path publish/AI-Meeting-Notes-Setup.exe)) { throw "no installer built" }
+          if (-not (Test-Path publish/app/whisper-cli.exe) -and -not (Test-Path publish/app/vendor/whisper-cli.exe)) { throw "whisper-cli not bundled" }
+          dotnet build tests/MeetingNotes.UI.Tests -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP/mn | Out-Null
+          gh release download win-v0.11.0 -R $env:GITHUB_REPOSITORY -p AI-Meeting-Notes-Setup.exe -O $env:RUNNER_TEMP/mn/old-setup.exe
+          Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin -OutFile $env:RUNNER_TEMP/mn/ggml-tiny.en.bin
+          "MN_NEW_VERSION=$v" >> $env:GITHUB_ENV
+          "MN_APP=$PWD/publish/app/MeetingNotes.App.exe" >> $env:GITHUB_ENV
+          "MN_NEW_SETUP=$PWD/publish/AI-Meeting-Notes-Setup.exe" >> $env:GITHUB_ENV
+          "MN_OLD_SETUP=$env:RUNNER_TEMP/mn/old-setup.exe" >> $env:GITHUB_ENV
+          "MN_MODEL=$env:RUNNER_TEMP/mn/ggml-tiny.en.bin" >> $env:GITHUB_ENV
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Warning "$_" }
+
+      - name: App tests
+        run: dotnet test tests/MeetingNotes.UI.Tests -c Release --no-build --filter "Suite=App" --logger "console;verbosity=detailed"
+
+      - name: Upgrade test
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/MeetingNotes.UI.Tests -c Release --no-build --filter "Suite=Upgrade" --logger "console;verbosity=detailed"
+
+      - name: Collect the app's log
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force $env:MN_SHOTS | Out-Null
+          Copy-Item "$env:APPDATA/MeetingNotes/logs/*" $env:MN_SHOTS -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: shots
