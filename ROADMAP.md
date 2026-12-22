@@ -16,16 +16,11 @@ _None open._
 ## Parity between the apps
 
 Windows 0.11.0 was called aligned with macOS 0.45.0 too early: a code comparison found
-broken and missing features, fixed in Windows 0.11.1-0.13.0. **Not confirmed yet:** those
-versions have only been compiled and unit-tested. Before calling the apps aligned, check
-on a real Windows PC:
-
-- the meeting card and banner appear when a call starts, and go away when it ends;
-- closing to the tray, quitting while recording and while processing, a second launch;
-- stop processing → Re-generate, renaming during a recording;
-- Settings survive a restart (incl. the Claude key), also after updating from 0.11.0;
-- Ollama status and downloads, Summary / Transcript tabs in light and dark themes;
-- the installer asks to quit a running app before updating.
+broken and missing features, fixed in Windows 0.11.1-0.13.0. The CI job `ui` in
+`windows-app.yml` now drives the real app on Windows: settings across a restart, call
+detection, recording and transcription, tray and quitting, folders, and updating from
+0.11.0. Still worth checking by hand on a real PC before a release: a real call with a
+real microphone, Ollama downloads, and the dark theme.
 
 Known differences:
 

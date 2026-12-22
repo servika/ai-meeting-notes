@@ -4,6 +4,8 @@ import AppKit
 struct MeetingRow: View {
 	@EnvironmentObject var controller: RecordingController
 	let meeting: Meeting
+	/// Name the folder too - in the flat list, where nothing else shows it.
+	var showsFolder = false
 	private var isActive: Bool { controller.activeID == meeting.id }
 
 	var body: some View {
@@ -14,6 +16,9 @@ struct MeetingRow: View {
 				HStack(spacing: 5) {
 					Text(meeting.modified, format: .dateTime.month().day().hour().minute())
 					if meeting.durationSeconds > 0 { Text("· \(durationLabel(meeting.durationSeconds))") }
+					if showsFolder && !meeting.folder.isEmpty {
+						Label(meeting.folder, systemImage: "folder").lineLimit(1).truncationMode(.head)
+					}
 				}
 				.font(.caption).foregroundStyle(.secondary)
 			}

@@ -38,6 +38,8 @@ public sealed record AppSettings
     /// <summary>The single prompt of versions before 0.11 (now <see cref="PromptOverrides"/>).</summary>
     public string CustomPrompt { get; init; } = "";
     public bool DiagnosticLog { get; init; }
+    public bool MeetingsAsFolders { get; init; }
+    public List<string>? CollapsedFolders { get; init; }
     public string VocabularyHint { get; init; } = "";
     public Dictionary<string, string>? ModelByLanguage { get; init; }
     public Dictionary<string, string>? PromptOverrides { get; init; }

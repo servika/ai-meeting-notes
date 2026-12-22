@@ -8,6 +8,8 @@ struct ContentView: View {
 	@EnvironmentObject var updates: UpdateChecker
 	@State private var selection: Meeting.ID?
 	@State private var query = ""
+	@AppStorage("meetingsAsFolders") private var asFolders = false
+	@State private var namingFolder: FolderNaming?
 
 	private var filteredMeetings: [Meeting] {
 		let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -20,14 +22,36 @@ struct ContentView: View {
 			updateBanner
 			NavigationSplitView {
 			VStack(spacing: 0) {
-				List(filteredMeetings, selection: $selection) { meeting in
-					MeetingRow(meeting: meeting)
-						.contextMenu {
-							Button("Delete", role: .destructive) {
-								store.delete(meeting)
-								if selection == meeting.id { selection = nil }
-							}
-						}
+				HStack(spacing: 8) {
+					Picker("View", selection: $asFolders) {
+						Label("List", systemImage: "list.bullet").tag(false)
+						Label("Folders", systemImage: "folder").tag(true)
+					}
+					.pickerStyle(.segmented).labelsHidden()
+					Button { namingFolder = .create(parent: "", moving: nil) } label: { Image(systemName: "folder.badge.plus") }
+						.buttonStyle(.borderless)
+						.help("New folder")
+						.disabled(settings.meetingsDirURL == nil)
+				}
+				.padding(.horizontal, 12).padding(.vertical, 6)
+
+				List(selection: $selection) {
+					if asFolders {
+						FolderTree(
+							node: .tree(folders: query.isEmpty ? store.folders : [], meetings: filteredMeetings),
+							// A search shows every match, whatever is collapsed.
+							expandAll: !query.isEmpty,
+							onDrop: { ids, folder in
+								for m in store.meetings where ids.contains(m.id) { move(m, to: folder) }
+							},
+							onNewFolder: { namingFolder = .create(parent: $0, moving: nil) },
+							onRename: { namingFolder = .rename($0) },
+							onDelete: { store.deleteEmptyFolder($0) },
+							canRename: { !isActive(inside: $0) },
+							row: { row($0) })
+					} else {
+						ForEach(filteredMeetings) { row($0, showsFolder: true) }
+					}
 				}
 				.listStyle(.sidebar)
 				.searchable(text: $query, placement: .sidebar, prompt: "Search title or content")
@@ -48,6 +72,10 @@ struct ContentView: View {
 					progress: controller.progress,
 					status: controller.status,
 					eta: controller.remaining,
+					folders: store.folders,
+					canMove: controller.activeID != meeting.id,
+					onMove: { move(meeting, to: $0) },
+					onMoveToNewFolder: { namingFolder = .create(parent: "", moving: meeting) },
 					onRename: { newName in
 						if let renamed = store.rename(meeting, to: newName) {
 							selection = renamed.id
@@ -83,6 +111,58 @@ struct ContentView: View {
 		.onChange(of: controller.activeID) {
 			if let id = controller.activeID { selection = id }
 		}
+		.modifier(FolderNamingAlert(naming: $namingFolder, onDone: nameFolder))
+		}
+	}
+
+	private func row(_ meeting: Meeting, showsFolder: Bool = false) -> some View {
+		MeetingRow(meeting: meeting, showsFolder: showsFolder)
+			.tag(meeting.id)
+			.contextMenu {
+				Menu("Move to") {
+					MoveMenuItems(folders: store.folders, current: meeting.folder,
+						onMove: { move(meeting, to: $0) },
+						onNewFolder: { namingFolder = .create(parent: "", moving: meeting) })
+				}
+				.disabled(controller.activeID == meeting.id)
+				Divider()
+				Button("Delete", role: .destructive) {
+					store.delete(meeting)
+					if selection == meeting.id { selection = nil }
+				}
+			}
+	}
+
+	// MARK: folders
+
+	/// The meeting being recorded or processed stays put until it's done: the
+	/// controller is writing to that file.
+	private func move(_ meeting: Meeting, to folder: String) {
+		guard controller.activeID != meeting.id else { return }
+		let wasSelected = selection == meeting.id
+		if let moved = store.move(meeting, to: folder), wasSelected { selection = moved.id }
+	}
+
+	private func isActive(inside folder: String) -> Bool {
+		guard let id = controller.activeID, let m = store.meetings.first(where: { $0.id == id }) else { return false }
+		return m.folder == folder || m.folder.hasPrefix(folder + "/")
+	}
+
+	/// Returns false when the name can't be used.
+	private func nameFolder(_ naming: FolderNaming, _ name: String) -> Bool {
+		switch naming {
+		case let .create(parent, meeting):
+			guard let folder = store.createFolder(name, in: parent) else { return false }
+			if let meeting { move(meeting, to: folder) } else { asFolders = true }
+			return true
+		case let .rename(folder):
+			guard !isActive(inside: folder), let root = store.root else { return false }
+			let old = root.appendingPathComponent(folder).path + "/"
+			guard let renamed = store.renameFolder(folder, to: name) else { return false }
+			if let id = selection, id.hasPrefix(old) {
+				selection = root.appendingPathComponent(renamed).path + "/" + id.dropFirst(old.count)
+			}
+			return true
 		}
 	}
 

@@ -87,6 +87,6 @@ public class PeopleTests : IDisposable
         var path = store.WriteNote("T", date, "recordings/T", 60, 0, "", "old", "0.9.0");
         Assert.True(MeetingStore.SavePeople(path, ["Alice", "Bob"]));
         store.WriteNote("T", date, "recordings/T", 60, 0, "## Summary\n\nnew", "new", "0.9.0");
-        Assert.Equal(["Alice", "Bob"], store.ReadPeople("T"));
+        Assert.Equal(["Alice", "Bob"], MeetingStore.ReadPeople(path));
     }
 }

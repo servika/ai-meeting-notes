@@ -14,6 +14,16 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.46.0] - 2026-12-22
+
+#### Added
+- **Folders for meetings.** Group meetings by client, project or topic, with folders
+  inside folders. Switch the sidebar between **List** and **Folders** (a tree), and move
+  a meeting by dragging it, from its right-click menu, or with the folder button under
+  its title. They are real folders in your notes folder, so Obsidian shows the same
+  structure; recordings stay in `recordings/`. The list shows each meeting's folder.
+- Meeting notes already in subfolders are now listed. Other notes there are ignored.
+
 ### [0.45.0] - 2026-12-19
 
 Brings over what only the Windows app had.
@@ -912,6 +922,20 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.14.0] - 2026-12-22
+
+#### Added
+- **Folders for meetings.** Group meetings by client, project or topic, with folders
+  inside folders. Switch the sidebar between **List** and **Folders** (a tree), and move
+  a meeting by dragging it, from its right-click menu, or with the folder button under
+  its title. They are real folders in your notes folder, so Obsidian shows the same
+  structure; recordings stay in `recordings/`. The list shows each meeting's folder.
+- Meeting notes already in subfolders are now listed. Other notes there are ignored.
+
+#### Fixed
+- The Settings window is no longer see-through, and its tabs fit on one row.
+- The version is shown without the long commit hash after it, also in new notes.
 
 ### [0.13.0] - 2026-12-22
 

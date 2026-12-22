@@ -63,6 +63,9 @@ public partial class MainWindow
         DiagnosticLogCheck.IsChecked = s.DiagnosticLog;
         ApplyDiagnosticLogSetting();
         _trayHintShown = s.TrayHintShown;
+        _collapsedFolders = [.. s.CollapsedFolders ?? []];
+        _asFolders = s.MeetingsAsFolders;
+        (_asFolders ? FolderViewToggle : ListViewToggle).IsChecked = true;
         _loadingSettings = false;
     }
 
@@ -82,6 +85,7 @@ public partial class MainWindow
             AutoStopMinutes = AutoStopMinutes, DetectMeetings = DetectMeetingsCheck.IsChecked == true,
             DiagnosticLog = DiagnosticLogCheck.IsChecked == true, VocabularyHint = VocabularyBox.Text,
             ModelByLanguage = LanguageModels(), PromptOverrides = _promptOverrides, TrayHintShown = _trayHintShown,
+            MeetingsAsFolders = _asFolders, CollapsedFolders = [.. _collapsedFolders],
         };
         try { s.Save(SettingsPath); }
         catch (Exception ex)

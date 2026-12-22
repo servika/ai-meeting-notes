@@ -15,11 +15,17 @@ struct Meeting: Identifiable, Hashable {
 	let speakerCount: Int
 	/// Lowercased title + body, for searching.
 	let searchHay: String
+	/// Folder inside the meetings folder ("Clients/Acme"); "" at the top level.
+	var folder = ""
 }
 
-/// Lists meeting notes (`*.md`) in the configured vault folder.
+/// Lists meeting notes (`*.md`) in the configured vault folder and its subfolders.
 final class MeetingStore: ObservableObject {
 	@Published var meetings: [Meeting] = []
+	/// Folders to show, relative to the meetings folder (see `MeetingFolders`).
+	@Published var folders: [String] = []
+	/// The meetings folder itself: what audio paths in notes are relative to.
+	private(set) var root: URL?
 
 	/// Recording-timestamp format used in note frontmatter (`date:`).
 	private static let dateFormatter: DateFormatter = {
@@ -29,15 +35,12 @@ final class MeetingStore: ObservableObject {
 	}()
 
 	func reload(folder: URL?) {
-		guard let folder = folder else { meetings = []; return }
-		let fm = FileManager.default
-		let items = (try? fm.contentsOfDirectory(
-			at: folder,
-			includingPropertiesForKeys: [.contentModificationDateKey],
-			options: [.skipsHiddenFiles])) ?? []
-		meetings = items
-			.filter { $0.pathExtension.lowercased() == "md" }
-			.map { url in
+		root = folder
+		guard let folder = folder else { meetings = []; folders = []; return }
+		let found = MeetingFolders.scan(folder)
+		folders = found.folders
+		meetings = found.notes
+			.map { url, folder in
 				let mod = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
 				let content = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
 				let dur = Int(RecordingController.frontmatterValue("duration", in: content) ?? "") ?? 0
@@ -49,7 +52,7 @@ final class MeetingStore: ObservableObject {
 				let dateStr = RecordingController.frontmatterValue("date", in: content) ?? ""
 				let date = Self.dateFormatter.date(from: dateStr) ?? mod
 				let hay = (title + "\n" + content).lowercased()
-				return Meeting(id: url.path, url: url, title: title, modified: mod, date: date, durationSeconds: dur, appVersion: ver, speakerCount: speakers, searchHay: hay)
+				return Meeting(id: url.path, url: url, title: title, modified: mod, date: date, durationSeconds: dur, appVersion: ver, speakerCount: speakers, searchHay: hay, folder: folder)
 			}
 			.sorted { $0.date > $1.date }
 	}
@@ -77,7 +80,7 @@ final class MeetingStore: ObservableObject {
 		let updated = RecordingController.noteWithPersonalNotes(content, notes)
 		guard updated != content else { return }
 		try? updated.write(to: meeting.url, atomically: true, encoding: .utf8)
-		reload(folder: meeting.url.deletingLastPathComponent())
+		reload(folder: root ?? meeting.url.deletingLastPathComponent())
 	}
 
 	/// Write the meeting's participants into its `people:` frontmatter, leaving
@@ -87,7 +90,7 @@ final class MeetingStore: ObservableObject {
 		let updated = RecordingController.noteWithPeople(content, people)
 		guard updated != content else { return }
 		try? updated.write(to: meeting.url, atomically: true, encoding: .utf8)
-		reload(folder: meeting.url.deletingLastPathComponent())
+		reload(folder: root ?? meeting.url.deletingLastPathComponent())
 	}
 
 	/// Rename a meeting note's file. Audio stays linked via the note's frontmatter.
@@ -110,15 +113,15 @@ final class MeetingStore: ObservableObject {
 			let updated = Self.replacingFirstHeading(in: content, with: safe)
 			if updated != content { try? updated.write(to: newURL, atomically: true, encoding: .utf8) }
 		}
-		reload(folder: dir)
-		return meetings.first { $0.url == newURL }
+		reload(folder: root ?? dir)
+		return meetings.first { $0.url.path == newURL.path }
 	}
 
 	/// Delete a meeting: the note and its linked audio tracks. Audio is kept if
 	/// another note still references the same recording (guards against wiping
 	/// shared audio, e.g. from an older duplicate note).
 	func delete(_ meeting: Meeting) {
-		let dir = meeting.url.deletingLastPathComponent()
+		let dir = root ?? meeting.url.deletingLastPathComponent()
 		let content = (try? String(contentsOf: meeting.url, encoding: .utf8)) ?? ""
 		let audioBase = RecordingController.frontmatterValue("audio", in: content) ?? "recordings/\(meeting.title)"
 		try? FileManager.default.removeItem(at: meeting.url)

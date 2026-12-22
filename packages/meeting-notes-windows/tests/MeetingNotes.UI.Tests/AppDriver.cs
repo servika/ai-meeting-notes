@@ -69,6 +69,11 @@ public sealed class AppDriver : IDisposable
     public Window? Main => Windows().FirstOrDefault(w => w.Name == "AI Meeting Notes")?.AsWindow();
     public Window? Card => Windows().FirstOrDefault(w => w.Name == "Meeting detected")?.AsWindow();
 
+    /// <summary>The text field of an input dialog, found by the dialog's title.</summary>
+    public AutomationElement DialogInput(string title) => WaitFor($"the \"{title}\" dialog", () =>
+        Windows().SelectMany(w => w.FindAllChildren(c => c.ByControlType(ControlType.Window)).Prepend(w))
+            .FirstOrDefault(w => w.Name == title)?.FindFirstDescendant(c => c.ByControlType(ControlType.Edit)));
+
     public AutomationElement? Find(string id) => Main?.FindFirstDescendant(c => c.ByAutomationId(id));
     public AutomationElement Get(string id) => WaitFor(id, () => Find(id));
     public bool Shows(string text) => Texts().Any(t => t.Contains(text));
@@ -79,6 +84,10 @@ public sealed class AppDriver : IDisposable
     public AutomationElement Named(string name, ControlType type) => WaitFor($"{type} \"{name}\"", () =>
         Windows().Select(w => w.FindFirstDescendant(c => c.ByName(name).And(c.ByControlType(type))))
             .FirstOrDefault(e => e is not null));
+
+    public AutomationElement TreeItem(string name) => WaitFor($"\"{name}\" in the tree", () =>
+        Find("MeetingTree")?.FindFirstDescendant(c => c.ByName(name).And(c.ByControlType(ControlType.TreeItem))));
+    public void Menu(string item) => Named(item, ControlType.MenuItem).AsMenuItem().Invoke();
 
     public void Click(string id) => Get(id).AsButton().Invoke();
     public void ClickNamed(string name) => Named(name, ControlType.Button).AsButton().Invoke();
@@ -114,8 +123,9 @@ public sealed class AppDriver : IDisposable
         var found = WaitFor($"tray item \"{item}\"", () => _ui.GetDesktop()
             .FindFirstDescendant(c => c.ByProcessId(Process.Id).And(c.ByName(item)).And(c.ByControlType(ControlType.MenuItem))));
         Shot("tray menu");
-        // Returns only once the click is handled - for Quit that includes the user's answer.
-        _ = Task.Run(() => { try { found.AsMenuItem().Invoke(); } catch { } });
+        // A real click: UI Automation's own "invoke" blocks while Quit asks its question.
+        var r = found.BoundingRectangle;
+        FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(r.X + r.Width / 2, r.Y + r.Height / 2));
     }
 
     private delegate bool EnumProc(nint hwnd, nint param);

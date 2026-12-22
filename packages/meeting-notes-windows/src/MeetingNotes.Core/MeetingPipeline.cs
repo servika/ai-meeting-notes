@@ -47,21 +47,21 @@ public sealed class MeetingPipeline(
         // run to completion and write a note after a cancellation.
         ct.ThrowIfCancellationRequested();
 
-        // Asked again before every read and write below: the note may be renamed
+        // Asked again before every read and write below: the note may be renamed or moved
         // while this runs.
-        string Title() => store.CurrentTitle(audioBase, title);
-        var startTitle = Title();
+        string NotePath() => store.CurrentPath(audioBase, title);
+        var startPath = NotePath();
 
         // Participants listed on the note: their names go into whisper's prompt
         // (spelling) and to the summary model (who took part).
-        var people = store.ReadPeople(startTitle);
+        var people = MeetingStore.ReadPeople(startPath);
         var hint = NoteFormat.WhisperHint(opts.VocabularyHint, people);
         // An imported file is the whole meeting on one track: nobody on it is
         // "You" or "Them", so its lines are "Speaker".
-        var imported = store.ReadSource(startTitle) == NoteFormat.ImportSource;
+        var imported = MeetingStore.ReadSource(startPath) == NoteFormat.ImportSource;
         // What a previous run wrote. If this run's summary fails, it stays - along with
         // the model credited for it - instead of being replaced with nothing.
-        var previous = store.ReadSummary(startTitle);
+        var previous = MeetingStore.ReadSummary(startPath);
         // Link the tracks that exist: re-generating a compressed meeting must not
         // point its note back at .wav files that are gone.
         var audioExt = AudioRetention.LinkExtension(systemWav, micWav);
@@ -90,7 +90,7 @@ public sealed class MeetingPipeline(
             if (transcript.Length > 0)
             {
                 progress?.Report(new(0.87, "Saving transcript…"));
-                store.WriteNote(Title(), date, audioBase, durationSeconds, speakerCount,
+                store.WriteNoteAt(NotePath(), date, audioBase, durationSeconds, speakerCount,
                     previous.Summary, transcript, opts.AppVersion, audioExt, previous.Model, model);
             }
 
@@ -106,7 +106,7 @@ public sealed class MeetingPipeline(
                     // disk, handed to the model as their own emphasis.
                     summary = await summarizer.SummarizeAsync(
                         transcript, opts.SummaryPrompt, opts.Engine, ct, sumProgress,
-                        notes: store.ReadPersonalNotes(Title()), vocabulary: opts.VocabularyHint,
+                        notes: MeetingStore.ReadPersonalNotes(NotePath()), vocabulary: opts.VocabularyHint,
                         people: people, singleTrack: imported);
                     // Only credit a model that actually produced text.
                     if (summary.Length > 0) summaryModel = opts.Engine.Label;
@@ -127,8 +127,8 @@ public sealed class MeetingPipeline(
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new(0.98, "Saving note…"));
-        var path = store.WriteNote(
-            Title(), date, audioBase, durationSeconds, speakerCount,
+        var path = store.WriteNoteAt(
+            NotePath(), date, audioBase, durationSeconds, speakerCount,
             summary, transcript, opts.AppVersion, audioExt, summaryModel, model);
         return new PipelineResult(path, summaryWarning);
     }

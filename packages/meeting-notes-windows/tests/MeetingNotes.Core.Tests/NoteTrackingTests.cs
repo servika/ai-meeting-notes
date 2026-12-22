@@ -16,14 +16,14 @@ public class NoteTrackingTests : IDisposable
     public void Follows_a_rename()
     {
         Write("Budget call", Audio, "x");
-        Assert.Equal("Budget call", Store.CurrentTitle(Audio, "Meeting M"));
+        Assert.Equal(Store.NotePath("Budget call"), Store.CurrentPath(Audio, "Meeting M"));
     }
 
     [Fact]
     public void Never_writes_over_another_meeting_that_took_the_name()
     {
         Write("Meeting M", "recordings/Other", "x");
-        Assert.Equal("Meeting M (2)", Store.CurrentTitle(Audio, "Meeting M"));
+        Assert.Equal(Store.NotePath("Meeting M (2)"), Store.CurrentPath(Audio, "Meeting M"));
     }
 
     [Fact]

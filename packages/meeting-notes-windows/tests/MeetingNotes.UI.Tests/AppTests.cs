@@ -118,8 +118,7 @@ public sealed class AppTests : IDisposable
             FakeCall.Speak("Good morning everyone. Today we will talk about the budget for March.");
 
             app.Click("RenameButton");
-            var box = WaitFor("the rename dialog", () => app.Main!.ModalWindows.FirstOrDefault()
-                ?.FindFirstDescendant(c => c.ByControlType(ControlType.Edit)));
+            var box = app.DialogInput("Rename meeting");
             box.Patterns.Value.Pattern.SetValue("Budget call");
             Shot("rename dialog");
             app.Named("OK", ControlType.Button).AsButton().Invoke();
@@ -139,6 +138,48 @@ public sealed class AppTests : IDisposable
         Shot("summary");
         app.Tab("Transcript");
         Shot("transcript");
+    }
+
+    [Fact]
+    public void Meetings_can_be_grouped_into_folders()
+    {
+        Configure();
+        Directory.CreateDirectory(Path.Combine(Meetings, "Clients", "Acme"));
+        foreach (var (path, date) in new[] { ("Weekly sync", "12-03"), ("Clients/Intro", "12-02"), ("Clients/Acme/Kickoff", "12-01") })
+        {
+            var title = Path.GetFileName(path);
+            File.WriteAllText(Path.Combine(Meetings, path + ".md"),
+                $"---\ntype: meeting\ndate: 2026-{date} 10-00-00\naudio: recordings/{title}\nduration: 1800\napp_version: 0.14.0\n---\n\n# {title}\n\n## Short summary\nText.\n");
+        }
+
+        using (var app = new AppDriver(Exe))
+        {
+            Until("the flat list", () => app.Shows("Kickoff") && app.Shows("Weekly sync"));
+            Shot("flat list");
+            app.Get("FolderViewToggle").Patterns.SelectionItem.Pattern.Select();
+            var meeting = app.TreeItem("Weekly sync");
+            app.TreeItem("Kickoff");
+            meeting.Patterns.SelectionItem.Pattern.Select();
+            Until("the meeting to open", () => app.Find("DetailTitle")?.Name == "Weekly sync");
+            Shot("folder tree");
+
+            app.Click("FolderButton");
+            Shot("move menu");
+            app.Menu("Clients › Acme");
+            Until("the note to move", () => File.Exists(Path.Combine(Meetings, "Clients", "Acme", "Weekly sync.md")));
+            Assert.False(File.Exists(Path.Combine(Meetings, "Weekly sync.md")));
+            Assert.Equal("Weekly sync", app.Get("DetailTitle").Name);
+
+            app.Click("FolderButton");
+            app.Menu("New folder…");
+            var box = app.DialogInput("New folder");
+            box.Patterns.Value.Pattern.SetValue("Team");
+            app.ClickNamed("OK");
+            Until("the note to move again", () => File.Exists(Path.Combine(Meetings, "Team", "Weekly sync.md")));
+            app.TreeItem("Team");
+            Shot("after moving");
+        }
+        using (var app = new AppDriver(Exe)) app.TreeItem("Team");   // the view is remembered
     }
 
     [Fact]

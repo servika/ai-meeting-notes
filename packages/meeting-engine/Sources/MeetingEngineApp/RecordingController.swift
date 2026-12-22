@@ -516,7 +516,7 @@ final class RecordingController: ObservableObject {
 		}
 		recordingPeople = people
 		recordingPeopleDraft = people.joined(separator: ", ")
-		store.reload(folder: url.deletingLastPathComponent())
+		store.reload(folder: settings.meetingsDirURL)
 	}
 
 	/// Pick up participants edited elsewhere (under the meeting's title, or in
@@ -634,11 +634,9 @@ final class RecordingController: ObservableObject {
 
 
 	/// Find an existing note that links the given audio base - matches even if the
-	/// note file was renamed during recording.
+	/// note file was renamed or moved to a folder during recording.
 	static func existingNoteURL(audioBase: String, in dir: URL) -> URL? {
-		let items = (try? FileManager.default.contentsOfDirectory(
-			at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-		for url in items where url.pathExtension.lowercased() == "md" {
+		for (url, _) in MeetingFolders.scan(dir).notes {
 			let content = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
 			if frontmatterValue("audio", in: content) == audioBase { return url }
 		}

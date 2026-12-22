@@ -90,7 +90,7 @@ public class PersonalNotesTests : IDisposable
         var content = File.ReadAllText(path);
         Assert.Equal("- keep me", NoteFormat.ExistingPersonalNotes(content));
         Assert.Contains("## Summary\n\nnew", content);
-        Assert.Equal("- keep me", store.ReadPersonalNotes("T"));
+        Assert.Equal("- keep me", MeetingStore.ReadPersonalNotes(path));
     }
 
     [Fact]

@@ -8,6 +8,11 @@ struct MeetingDetail: View {
 	let progress: Double
 	let status: String
 	let eta: String
+	/// Folders it can be moved to, and whether it can be moved right now.
+	let folders: [String]
+	let canMove: Bool
+	let onMove: (String) -> Void
+	let onMoveToNewFolder: () -> Void
 	let onRename: (String) -> Void
 	let onRegenerate: (Int?) -> Void
 	let onCompress: () -> Void
@@ -115,11 +120,21 @@ struct MeetingDetail: View {
 				Text("This removes the note and its audio recordings. This can't be undone.")
 			}
 
-			if meeting.durationSeconds > 0 {
-				Label("Duration \(durationLabel(meeting.durationSeconds))", systemImage: "clock")
-					.font(.caption).foregroundStyle(.secondary)
-					.padding(.horizontal, 20).padding(.bottom, 8)
+			HStack(spacing: 14) {
+				if meeting.durationSeconds > 0 {
+					Label("Duration \(durationLabel(meeting.durationSeconds))", systemImage: "clock")
+				}
+				Menu {
+					MoveMenuItems(folders: folders, current: meeting.folder, onMove: onMove, onNewFolder: onMoveToNewFolder)
+				} label: {
+					Label(meeting.folder.isEmpty ? "No folder" : meeting.folder, systemImage: "folder")
+				}
+				.menuStyle(.borderlessButton).fixedSize()
+				.disabled(!canMove)
+				.help(canMove ? "Move to a folder" : "Can be moved once recording and processing are done")
 			}
+			.font(.caption).foregroundStyle(.secondary)
+			.padding(.horizontal, 20).padding(.bottom, 8)
 
 			participantsRow
 				.padding(.horizontal, 20).padding(.bottom, 8)

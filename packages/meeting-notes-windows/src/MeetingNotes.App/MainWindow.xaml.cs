@@ -396,7 +396,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     // Looked up each time: the note can be renamed during the meeting.
     private string RecordingNotePath() =>
-        _recordStore.NotePath(_recordStore.CurrentTitle(_audioBase, _recordTitle));
+        _recordStore.CurrentPath(_audioBase, _recordTitle);
 
     // ---- participants ----
 
@@ -518,7 +518,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 await Task.Run(() =>
                 {
                     var newExt = AudioCompressor.ApplyRetention(systemWav, micWav, policy);
-                    AudioRetention.RewriteNote(store.NotePath(store.CurrentTitle(audioBase, title)), audioBase, newExt);
+                    AudioRetention.RewriteNote(store.CurrentPath(audioBase, title), audioBase, newExt);
                 });
             }
 
@@ -532,7 +532,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             StatusText.Text = msg;
             if (opts.Transcribe)
                 _estimate.Record(duration, modelName, (DateTime.Now - _processStart).TotalSeconds);
-            ShowToast("Meeting processed", store.CurrentTitle(audioBase, title));
+            ShowToast("Meeting processed", Path.GetFileNameWithoutExtension(store.CurrentPath(audioBase, title)));
         }
         catch (OperationCanceledException)
         {
@@ -648,7 +648,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             DiagnosticLog.Exception("import: convert", ex);
             try
             {
-                var note = store.NotePath(store.CurrentTitle(plan.AudioBase, plan.Title));
+                var note = store.CurrentPath(plan.AudioBase, plan.Title);
                 if (File.Exists(note)) File.Delete(note);
             }
             catch { }
@@ -775,7 +775,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (SelectedMeeting() is not { } m) return;
 
         var audioBase = m.AudioBase;
-        var dir = Path.GetDirectoryName(m.Path)!;
+        var dir = m.Root;
 
         var (systemPath, micPath) = AudioRetention.FindTracks(dir, audioBase);
         if (systemPath is null && micPath is null)
@@ -798,7 +798,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (SelectedMeeting() is not { } m || !File.Exists(m.Path)) return;
 
         var audioBase = m.AudioBase;
-        var (system, mic) = AudioRetention.FindTracks(Path.GetDirectoryName(m.Path)!, audioBase);
+        var (system, mic) = AudioRetention.FindTracks(m.Root, audioBase);
         if (!new[] { system, mic }.Any(t => t is not null && AudioRetention.IsWav(t)))
         {
             StatusText.Text = "Nothing to compress - no uncompressed audio.";
@@ -807,14 +807,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         UnloadPlayer();   // it holds the files open
         BeginWork(audioBase);
-        var store = new MeetingStore(Path.GetDirectoryName(m.Path)!);
+        var store = new MeetingStore(m.Root);
         StatusText.Text = "Compressing audio…";
         try
         {
             var ext = await Task.Run(() =>
             {
                 var kept = AudioCompressor.ApplyRetention(system ?? "", mic ?? "", "compressed");
-                AudioRetention.RewriteNote(store.NotePath(store.CurrentTitle(audioBase, m.Title)), audioBase, kept);
+                AudioRetention.RewriteNote(store.CurrentPath(audioBase, m.Title), audioBase, kept);
                 return kept;
             });
             StatusText.Text = ext == "m4a" ? "Audio compressed." : "Couldn't compress the audio - the original was kept.";
@@ -835,7 +835,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (SelectedMeeting() is not { } m) return;
 
         var audioBase = m.AudioBase;
-        var dir = Path.GetDirectoryName(m.Path)!;
+        var dir = m.Root;
         var (systemPath, micPath) = AudioRetention.FindTracks(dir, audioBase);
 
         if (systemPath is null && micPath is null)
@@ -875,7 +875,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         });
 
         var store = new MeetingStore(dir);
-        var notePath = store.NotePath(store.CurrentTitle(audioBase, m.Title));
+        var notePath = store.CurrentPath(audioBase, m.Title);
         if (ok) AudioTrimmer.UpdateFrontmatterDuration(notePath, keepSeconds);
         if (!ok || _quitting) EndWork();
         if (_quitting) return;

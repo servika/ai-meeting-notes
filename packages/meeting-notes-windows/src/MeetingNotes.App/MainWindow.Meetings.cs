@@ -12,10 +12,12 @@ using TextBox = System.Windows.Controls.TextBox;
 
 namespace MeetingNotes.App;
 
-/// <summary>One line of the meetings list. <see cref="State"/> drives its icon in XAML.</summary>
+/// <summary>One line of the meetings list or tree. <see cref="State"/> drives its icon in XAML.</summary>
 public sealed record MeetingRow(Meeting Meeting, string State, string Subtitle, bool Outdated)
 {
     public string Title => Meeting.Title;
+    public bool IsSelected { get; set; }
+    public bool IsExpanded { get; set; }   // bound for every tree item; means nothing here
 }
 
 // The meetings list and the selected meeting.
@@ -27,6 +29,7 @@ public partial class MainWindow
     private string _savedNotes = "", _savedPeople = "";
     private string _playerKey = "";     // which files the player has loaded
     private bool _fillingList;
+    private List<string> _folders = [];
 
     // ---- list ----
 
@@ -37,6 +40,7 @@ public partial class MainWindow
     private void RefreshMeetings(string? selectAudio = null)
     {
         _allMeetings = HasNotesFolder ? new MeetingStore(MeetingsDir).List() : [];
+        _folders = HasNotesFolder ? new MeetingStore(MeetingsDir).Folders() : [];
         var show = selectAudio is not null ? _allMeetings.FirstOrDefault(m => m.AudioBase == selectAudio) : null;
         show ??= _current is null ? null
             : _allMeetings.FirstOrDefault(m => m.Path == _current.Path)
@@ -53,19 +57,31 @@ public partial class MainWindow
         var rows = _allMeetings.Where(m => query.Length == 0
                 || m.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || (File.Exists(m.Path) && File.ReadAllText(m.Path).Contains(query, StringComparison.OrdinalIgnoreCase)))
-            .Select(ToRow).ToList();
+            .ToList();
         _fillingList = true;
-        MeetingList.ItemsSource = rows;
-        MeetingList.SelectedItem = rows.FirstOrDefault(r => r.Meeting.Path == _current?.Path);
+        if (_asFolders)
+        {
+            MeetingList.ItemsSource = null;
+            // A search shows every match, whatever is collapsed, and no empty folders.
+            FillTree(FolderNode.Tree(query.Length == 0 ? _folders : [], rows), expandAll: query.Length > 0);
+        }
+        else
+        {
+            MeetingTree.ItemsSource = null;
+            var list = rows.Select(m => ToRow(m, showFolder: true)).ToList();
+            MeetingList.ItemsSource = list;
+            MeetingList.SelectedItem = list.FirstOrDefault(r => r.Meeting.Path == _current?.Path);
+        }
         _fillingList = false;
     }
 
-    private MeetingRow ToRow(Meeting m)
+    private MeetingRow ToRow(Meeting m, bool showFolder)
     {
         var active = IsBeingWorkedOn(m);
         var when = m.Date.ToString("MMM d, HH:mm");
-        return new(m, !active ? "" : _recording ? "Recording" : "Processing",
-            m.DurationSeconds > 0 ? $"{when} · {ShortDuration(m.DurationSeconds)}" : when,
+        if (m.DurationSeconds > 0) when += $" · {ShortDuration(m.DurationSeconds)}";
+        if (showFolder && m.Folder.Length > 0) when += $" · {m.Folder}";
+        return new(m, !active ? "" : _recording ? "Recording" : "Processing", when,
             !active && NoteQuality.IsOutdated(m.AppVersion));
     }
 
@@ -131,6 +147,8 @@ public partial class MainWindow
         TrimButton.Visibility = hasAudio ? Visibility.Visible : Visibility.Collapsed;
         CompressButton.Visibility = _hasWav && !IsBusy ? Visibility.Visible : Visibility.Collapsed;
         DeleteButton.IsEnabled = !active;
+        FolderButton.IsEnabled = !active;
+        FolderButton.Content = "📁 " + (m.Folder.Length > 0 ? m.Folder : "No folder");
         DetailBusyPanel.Visibility = active && _processing ? Visibility.Visible : Visibility.Collapsed;
 
         var outdated = NoteQuality.IsOutdated(m.AppVersion) && !active;
@@ -212,19 +230,19 @@ public partial class MainWindow
         var newName = ShowInputDialog("Rename meeting", "New name:", m.Title);
         if (newName is null || newName.Trim() == m.Title) return;
 
-        var newPath = new MeetingStore(Path.GetDirectoryName(m.Path)!).Rename(m, newName.Trim());
+        var newPath = new MeetingStore(m.Root).Rename(m, newName.Trim());
         if (newPath is null) { StatusText.Text = "Rename failed (name conflict or invalid)."; return; }
         StatusText.Text = $"Renamed to {Path.GetFileNameWithoutExtension(newPath)}.";
         RefreshMeetings(m.AudioBase);
     }
 
-    private static string? ShowInputDialog(string title, string prompt, string defaultValue)
+    private string? ShowInputDialog(string title, string prompt, string defaultValue)
     {
         var dlg = new Window
         {
             Title = title, Width = 400, Height = 180,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize,
+            ResizeMode = ResizeMode.NoResize, Owner = this,
         };
         var stack = new StackPanel { Margin = new Thickness(16) };
         stack.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
@@ -260,7 +278,7 @@ public partial class MainWindow
         if (result != MessageBoxResult.Yes) return;
 
         UnloadPlayer();
-        new MeetingStore(Path.GetDirectoryName(m.Path)!).Delete(m);
+        new MeetingStore(m.Root).Delete(m);
         ClearDetail();
         StatusText.Text = "Deleted.";
         RefreshMeetings();
@@ -281,7 +299,7 @@ public partial class MainWindow
 
     private void LoadAudioPlayer(Meeting m, string content)
     {
-        var (system, mic) = AudioRetention.FindTracks(Path.GetDirectoryName(m.Path)!, m.AudioBase);
+        var (system, mic) = AudioRetention.FindTracks(m.Root, m.AudioBase);
         var tracks = new[] { system, mic }.OfType<string>().ToList();
         // Same files as before: leave playback running.
         var key = string.Join("|", tracks.Select(t => t + new FileInfo(t).Length));
