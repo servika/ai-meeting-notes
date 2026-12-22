@@ -17,6 +17,8 @@ struct Meeting: Identifiable, Hashable {
 	let searchHay: String
 	/// Folder inside the meetings folder ("Clients/Acme"); "" at the top level.
 	var folder = ""
+	/// Participants (`people:` frontmatter).
+	var people: [String] = []
 }
 
 /// Lists meeting notes (`*.md`) in the configured vault folder and its subfolders.
@@ -52,7 +54,7 @@ final class MeetingStore: ObservableObject {
 				let dateStr = RecordingController.frontmatterValue("date", in: content) ?? ""
 				let date = Self.dateFormatter.date(from: dateStr) ?? mod
 				let hay = (title + "\n" + content).lowercased()
-				return Meeting(id: url.path, url: url, title: title, modified: mod, date: date, durationSeconds: dur, appVersion: ver, speakerCount: speakers, searchHay: hay, folder: folder)
+				return Meeting(id: url.path, url: url, title: title, modified: mod, date: date, durationSeconds: dur, appVersion: ver, speakerCount: speakers, searchHay: hay, folder: folder, people: RecordingController.people(in: content))
 			}
 			.sorted { $0.date > $1.date }
 	}

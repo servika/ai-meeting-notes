@@ -11,10 +11,21 @@ struct ContentView: View {
 	@AppStorage("meetingsAsFolders") private var asFolders = false
 	@State private var namingFolder: FolderNaming?
 
+	/// Show only meetings this person took part in.
+	@State private var personFilter: String?
+
+	/// The filter, unless nobody is listed under that name any more.
+	private var person: String? {
+		personFilter.flatMap { p in store.meetings.contains { MeetingPeople.took(p, partIn: $0) } ? p : nil }
+	}
+	private var isFiltering: Bool { !query.isEmpty || person != nil }
+
 	private var filteredMeetings: [Meeting] {
 		let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-		guard !q.isEmpty else { return store.meetings }
-		return store.meetings.filter { $0.searchHay.contains(q) }
+		let person = person
+		return store.meetings.filter { m in
+			(q.isEmpty || m.searchHay.contains(q)) && (person.map { MeetingPeople.took($0, partIn: m) } ?? true)
+		}
 	}
 
 	var body: some View {
@@ -28,19 +39,21 @@ struct ContentView: View {
 						Label("Folders", systemImage: "folder").tag(true)
 					}
 					.pickerStyle(.segmented).labelsHidden()
+					peopleMenu
 					Button { namingFolder = .create(parent: "", moving: nil) } label: { Image(systemName: "folder.badge.plus") }
 						.buttonStyle(.borderless)
 						.help("New folder")
 						.disabled(settings.meetingsDirURL == nil)
 				}
 				.padding(.horizontal, 12).padding(.vertical, 6)
+				if let person { personFilterBar(person) }
 
 				List(selection: $selection) {
 					if asFolders {
 						FolderTree(
-							node: .tree(folders: query.isEmpty ? store.folders : [], meetings: filteredMeetings),
-							// A search shows every match, whatever is collapsed.
-							expandAll: !query.isEmpty,
+							node: .tree(folders: isFiltering ? [] : store.folders, meetings: filteredMeetings),
+							// A search or filter shows every match, whatever is collapsed.
+							expandAll: isFiltering,
 							onDrop: { ids, folder in
 								for m in store.meetings where ids.contains(m.id) { move(m, to: folder) }
 							},
@@ -90,7 +103,8 @@ struct ContentView: View {
 					onDelete: { store.delete(meeting); selection = nil },
 					onCancel: { controller.cancelProcessing() },
 					onSaveNotes: { notes in store.savePersonalNotes(notes, for: meeting) },
-					onSavePeople: { people in store.savePeople(people, for: meeting) })
+					onSavePeople: { people in store.savePeople(people, for: meeting) },
+					onShowPerson: { personFilter = $0 })
 			} else if settings.meetingsDirURL == nil {
 				// First run: guide the user to set up before anything else.
 				ContentUnavailableView {
@@ -109,7 +123,12 @@ struct ContentView: View {
 		.tint(brand)
 		.onAppear { store.reload(folder: settings.meetingsDirURL) }
 		.onChange(of: controller.activeID) {
-			if let id = controller.activeID { selection = id }
+			guard let id = controller.activeID else { return }
+			// Don't leave a new recording hidden behind the filter.
+			if let person, let m = store.meetings.first(where: { $0.id == id }), !MeetingPeople.took(person, partIn: m) {
+				personFilter = nil
+			}
+			selection = id
 		}
 		.modifier(FolderNamingAlert(naming: $namingFolder, onDone: nameFolder))
 		}
@@ -131,6 +150,38 @@ struct ContentView: View {
 					if selection == meeting.id { selection = nil }
 				}
 			}
+	}
+
+	// MARK: participants
+
+	private var peopleMenu: some View {
+		Menu {
+			Picker("Participant", selection: $personFilter) {
+				Text("Everyone").tag(String?.none)
+				ForEach(MeetingPeople.all(in: store.meetings), id: \.name) { p in
+					Text("\(p.name) (\(p.count))").tag(String?.some(p.name))
+				}
+			}
+			.pickerStyle(.inline).labelsHidden()
+		} label: {
+			Image(systemName: person == nil ? "person.2" : "person.2.fill")
+		}
+		.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+		.help("Show meetings with a participant")
+		.disabled(!store.meetings.contains { !$0.people.isEmpty })
+	}
+
+	private func personFilterBar(_ person: String) -> some View {
+		HStack(spacing: 6) {
+			Label("With \(person)", systemImage: "person.fill").lineLimit(1)
+			Spacer(minLength: 4)
+			Button { personFilter = nil } label: { Image(systemName: "xmark.circle.fill") }
+				.buttonStyle(.borderless).help("Show all meetings")
+		}
+		.font(.callout)
+		.padding(.horizontal, 10).padding(.vertical, 5)
+		.background(RoundedRectangle(cornerRadius: 8).fill(brand.opacity(0.15)))
+		.padding(.horizontal, 12).padding(.bottom, 6)
 	}
 
 	// MARK: folders

@@ -45,6 +45,8 @@ public partial class MainWindow
         show ??= _current is null ? null
             : _allMeetings.FirstOrDefault(m => m.Path == _current.Path)
               ?? _allMeetings.FirstOrDefault(m => m.AudioBase == _current.AudioBase);
+        // Don't leave a new recording hidden behind the filter.
+        if (selectAudio is not null && show is not null && _person is { } p && !MeetingPeople.TookPart(p, show)) _person = null;
         if (show is null) ClearDetail(); else ShowMeeting(show);
         FillList();
     }
@@ -54,7 +56,10 @@ public partial class MainWindow
     private void FillList()
     {
         var query = SearchBox.Text.Trim();
-        var rows = _allMeetings.Where(m => query.Length == 0
+        UpdatePersonFilter();
+        var filtering = query.Length > 0 || _person is not null;
+        var rows = _allMeetings.Where(m => _person is null || MeetingPeople.TookPart(_person, m))
+            .Where(m => query.Length == 0
                 || m.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || (File.Exists(m.Path) && File.ReadAllText(m.Path).Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToList();
@@ -62,8 +67,8 @@ public partial class MainWindow
         if (_asFolders)
         {
             MeetingList.ItemsSource = null;
-            // A search shows every match, whatever is collapsed, and no empty folders.
-            FillTree(FolderNode.Tree(query.Length == 0 ? _folders : [], rows), expandAll: query.Length > 0);
+            // A search or filter shows every match, whatever is collapsed, and no empty folders.
+            FillTree(FolderNode.Tree(filtering ? [] : _folders, rows), expandAll: filtering);
         }
         else
         {
@@ -127,6 +132,7 @@ public partial class MainWindow
         if (!keepNotes) MyNotesBox.Text = _savedNotes;
         _savedPeople = string.Join(", ", NoteFormat.People(content));
         if (!keepPeople) PeopleBox.Text = _savedPeople;
+        ShowPeopleChips(NoteFormat.People(content));
         LoadAudioPlayer(m, content);
         UpdateDetailState();
     }

@@ -128,7 +128,24 @@
                                    ToolTip="New folder" Click="OnNewFolder">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE8F4;" FontSize="15" />
                         </ui:Button>
+                        <ui:Button x:Name="PeopleFilterButton" DockPanel.Dock="Right" Padding="8,4" Margin="0,0,4,0"
+                                   AutomationProperties.Name="Filter by participant"
+                                   ToolTip="Show meetings with a participant" Click="OnPeopleFilter">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE716;" FontSize="15" />
+                        </ui:Button>
                     </DockPanel>
+
+                    <!-- Only meetings with one participant are listed -->
+                    <Border x:Name="PersonFilterBar" DockPanel.Dock="Top" Visibility="Collapsed"
+                            Background="#1E3C78DC" CornerRadius="8" Padding="10,2,2,2" Margin="0,6,0,0">
+                        <DockPanel>
+                            <ui:Button x:Name="ClearPersonFilter" Content="✕" DockPanel.Dock="Right" Padding="6,3"
+                                       Background="Transparent" BorderThickness="0" ToolTip="Show all meetings"
+                                       AutomationProperties.Name="Show all meetings" Click="OnClearPersonFilter" />
+                            <TextBlock x:Name="PersonFilterText" VerticalAlignment="Center" FontSize="12"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
 
                     <!-- Bottom: record panel + settings/version footer -->
                     <StackPanel DockPanel.Dock="Bottom">
@@ -394,10 +411,11 @@
                             <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE716;"
                                        Margin="0,0,8,0" ToolTip="Participants - saved as people: in the note, given to transcription and the summary"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <ui:Button DockPanel.Dock="Right" Content="Save" Margin="6,0,0,0" Click="OnSavePeople" />
+                            <ui:Button x:Name="SavePeopleButton" DockPanel.Dock="Right" Content="Save" Margin="6,0,0,0" Click="OnSavePeople" />
                             <ui:TextBox x:Name="PeopleBox" PlaceholderText="Participants (comma-separated)"
                                         KeyDown="OnPeopleKeyDown" />
                         </DockPanel>
+                        <WrapPanel x:Name="PeopleChips" DockPanel.Dock="Top" Margin="0,0,0,4" />
 
                         <!-- Audio player -->
                         <Border x:Name="PlayerPanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,8">

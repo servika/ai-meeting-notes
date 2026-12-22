@@ -14,7 +14,11 @@ public sealed record Meeting(
     // Folder inside the meetings folder ("Clients/Acme"); "" at the top level.
     string Folder = "",
     // The meetings folder itself: what AudioBase is relative to.
-    string Root = "");
+    string Root = "")
+{
+    /// <summary>Participants (<c>people:</c> frontmatter).</summary>
+    public IReadOnlyList<string> People { get; init; } = [];
+}
 
 /// <summary>
 /// Reads, writes, lists, renames, and deletes meeting notes (`*.md`) in the
@@ -49,7 +53,7 @@ public sealed class MeetingStore(string meetingsFolder)
             Path.GetFileNameWithoutExtension(path), date.ToString(DateFormat, CultureInfo.InvariantCulture),
             audioBase, durationSeconds, speakerCount, summary, transcript, appVersion,
             audioExt, model: model, summaryModel: summaryModel, personalNotes: ReadPersonalNotes(path),
-            people: ReadPeople(path), source: ReadSource(path));
+            people: ReadPeople(path), source: ReadSource(path), tags: ReadOwnTags(path));
         File.WriteAllText(path, body);
         return path;
     }
@@ -116,6 +120,10 @@ public sealed class MeetingStore(string meetingsFolder)
         return File.Exists(path) ? NoteFormat.People(File.ReadAllText(path)) : [];
     }
 
+    /// <summary>The tags the user added to the note, to carry across a re-generate.</summary>
+    private static List<string> ReadOwnTags(string path) =>
+        File.Exists(path) ? NoteFormat.OwnTags(File.ReadAllText(path)) : [];
+
     /// <summary>Write a meeting's participants into its <c>people:</c> frontmatter. False when unchanged.</summary>
     public static bool SavePeople(string notePath, IEnumerable<string> people)
     {
@@ -155,7 +163,8 @@ public sealed class MeetingStore(string meetingsFolder)
             var date = ParseDate(NoteFormat.FrontmatterValue("date", content))
                        ?? File.GetLastWriteTime(path);
             meetings.Add(new Meeting(path, title, date, dur, ver, speakers,
-                NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{title}", folder, meetingsFolder));
+                NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{title}", folder, meetingsFolder)
+                { People = NoteFormat.People(content) });
         }
         return meetings.OrderByDescending(m => m.Date).ToList();
     }

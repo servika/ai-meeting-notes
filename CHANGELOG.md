@@ -14,6 +14,21 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.47.0] - 2026-12-22
+
+#### Added
+- **Find meetings by participant.** The people button above the meetings list shows only
+  meetings with one person, in the list or in folders; so does clicking a name under a
+  meeting's title. It can be combined with search, and works for existing meetings.
+- **Participants are also tags**: `person/Bob-Smith` next to `meeting` in the note's
+  properties, so Obsidian can search (`tag:#person/Bob-Smith`) and group by them. The tags
+  follow the participants. Existing notes get them when you save the participants again
+  or re-generate.
+
+#### Fixed
+- Re-generating a meeting keeps the tags you added to its note yourself.
+- Participants can be saved in a note that has Windows line endings.
+
 ### [0.46.0] - 2026-12-22
 
 #### Added
@@ -922,6 +937,20 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.15.0] - 2026-12-22
+
+#### Added
+- **Find meetings by participant.** The people button above the meetings list shows only
+  meetings with one person, in the list or in folders; so does clicking a name under a
+  meeting's title. It can be combined with search, and works for existing meetings.
+- **Participants are also tags**: `person/Bob-Smith` next to `meeting` in the note's
+  properties, so Obsidian can search (`tag:#person/Bob-Smith`) and group by them. The tags
+  follow the participants. Existing notes get them when you save the participants again
+  or re-generate.
+
+#### Fixed
+- Re-generating a meeting keeps the tags you added to its note yourself.
 
 ### [0.14.0] - 2026-12-22
 

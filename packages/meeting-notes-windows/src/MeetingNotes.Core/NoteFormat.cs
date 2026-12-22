@@ -9,7 +9,7 @@ namespace MeetingNotes.Core;
 /// RecordingController.buildNote / frontmatterValue) so notes are interchangeable
 /// across platforms.
 /// </summary>
-public static class NoteFormat
+public static partial class NoteFormat
 {
     /// <summary>
     /// Build the full note Markdown. <paramref name="audioBase"/> is the
@@ -29,11 +29,12 @@ public static class NoteFormat
         string summaryModel = "",
         string personalNotes = "",
         IReadOnlyList<string>? people = null,
-        string source = "")
+        string source = "",
+        IReadOnlyList<string>? tags = null)
     {
         var audioName = LastPathComponent(audioBase);
 
-        var s = "---\ntype: meeting\ntags: [meeting]\ndate: " + date + "\naudio: " + audioBase + "\n";
+        var s = "---\ntype: meeting\n" + TagsFrontmatter(people ?? [], tags ?? []) + "date: " + date + "\naudio: " + audioBase + "\n";
         // Where the audio came from when it wasn't recorded here ("import").
         if (source.Length > 0) s += "source: " + source + "\n";
         if (durationSeconds > 0) s += "duration: " + durationSeconds + "\n";
@@ -289,13 +290,16 @@ public static class NoteFormat
     public const string PeopleKey = "people";
 
     /// <summary>The participants in a note's frontmatter (block or flow list, or a scalar).</summary>
-    public static List<string> People(string content)
+    public static List<string> People(string content) => FrontmatterList(PeopleKey, content);
+
+    /// <summary>A list in the frontmatter, however it's written: block, inline or one value.</summary>
+    private static List<string> FrontmatterList(string key, string content)
     {
         var lines = content.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         if (FrontmatterRange(lines) is not var (from, to)) return [];
-        var i = FindKey(lines, from, to);
+        var i = FindKey(key, lines, from, to);
         if (i < 0) return [];
-        var rest = lines[i][(PeopleKey.Length + 1)..].Trim();
+        var rest = lines[i][(key.Length + 1)..].Trim();
         var names = new List<string>();
         if (rest.StartsWith('[') && rest.EndsWith(']'))
             names = SplitFlowList(rest[1..^1]);
@@ -320,13 +324,15 @@ public static class NoteFormat
     /// </summary>
     public static string WithPeople(string content, IEnumerable<string> people)
     {
+        people = NormalizedPeople(people);
+        content = WithPersonTags(content, People(content), people);
         var lines = content.Split('\n').ToList();
         var bare = lines.Select(l => l.TrimEnd('\r')).ToList();
         if (FrontmatterRange(bare) is not var (from, to)) return content;
         var block = PeopleFrontmatter(NormalizedPeople(people))
             .Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
 
-        var i = FindKey(bare, from, to);
+        var i = FindKey(PeopleKey, bare, from, to);
         if (i >= 0)
         {
             var end = i + 1;
@@ -425,10 +431,10 @@ public static class NoteFormat
         return null;
     }
 
-    private static int FindKey(IList<string> lines, int from, int to)
+    private static int FindKey(string key, IList<string> lines, int from, int to)
     {
         for (var i = from; i < to; i++)
-            if (lines[i].StartsWith(PeopleKey + ":", StringComparison.Ordinal)) return i;
+            if (lines[i].StartsWith(key + ":", StringComparison.Ordinal)) return i;
         return -1;
     }
 

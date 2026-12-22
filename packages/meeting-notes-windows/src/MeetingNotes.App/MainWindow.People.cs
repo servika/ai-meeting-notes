@@ -1,0 +1,63 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using MeetingNotes.Core;
+
+namespace MeetingNotes.App;
+
+// Finding meetings by participant: the filter above the list, and the names under a meeting.
+public partial class MainWindow
+{
+    private string? _person;   // list only meetings with this participant
+
+    private void FilterByPerson(string? person)
+    {
+        _person = person;
+        FillList();
+    }
+
+    /// <summary>Show the filter in use, dropping it when nobody is listed under that name any more.</summary>
+    private void UpdatePersonFilter()
+    {
+        if (_person is { } p && !_allMeetings.Any(m => MeetingPeople.TookPart(p, m))) _person = null;
+        PersonFilterText.Text = _person is null ? "" : "With " + _person;
+        PersonFilterBar.Visibility = _person is null ? Visibility.Collapsed : Visibility.Visible;
+        PeopleFilterButton.IsEnabled = _allMeetings.Any(m => m.People.Count > 0);
+    }
+
+    private void OnPeopleFilter(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = PeopleFilterButton, Placement = PlacementMode.Bottom };
+        menu.Items.Add(Item("Everyone", (_, _) => FilterByPerson(null), _person is not null));
+        menu.Items.Add(new Separator());
+        foreach (var (name, count) in MeetingPeople.All(_allMeetings))
+        {
+            // "_" would be taken for a keyboard shortcut.
+            var item = Item($"{name.Replace("_", "__")} ({count})", (_, _) => FilterByPerson(name));
+            item.IsChecked = name.Equals(_person, StringComparison.OrdinalIgnoreCase);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void OnClearPersonFilter(object sender, RoutedEventArgs e) => FilterByPerson(null);
+
+    private void ShowPeopleChips(List<string> people)
+    {
+        PeopleChips.Children.Clear();
+        foreach (var name in people)
+        {
+            var chip = new Wpf.Ui.Controls.Button
+            {
+                Content = new TextBlock { Text = name }, FontSize = 12, Padding = new Thickness(10, 2, 10, 2),
+                Margin = new Thickness(0, 0, 6, 4), CornerRadius = new CornerRadius(10),
+                ToolTip = "Show meetings with " + name,
+            };
+            AutomationProperties.SetName(chip, "Meetings with " + name);
+            chip.Click += (_, _) => FilterByPerson(name);
+            PeopleChips.Children.Add(chip);
+        }
+        PeopleChips.Visibility = people.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+}

@@ -25,7 +25,7 @@ For a notes folder `<folder>` (often, but not necessarily, an Obsidian vault):
 ```markdown
 ---
 type: meeting
-tags: [meeting]
+tags: [meeting, person/Alice, person/Bob-Smith]
 date: 2026-06-24 09-30-00
 audio: recordings/Meeting 2026-06-24 09-30-00
 duration: 1800
@@ -78,7 +78,7 @@ app_version: 0.1.0
 | Key | Always? | Meaning |
 |---|---|---|
 | `type` | yes | Always `meeting` - lets you query meetings (e.g. Dataview). |
-| `tags` | yes | `[meeting]`. |
+| `tags` | yes | `meeting`, plus a nested tag for each participant (`person/Bob-Smith`), so notes can be searched by person in Obsidian. Derived from `people`: letters, digits and `_` are kept, anything else becomes `-`. Tags you add are kept, also on re-generate. |
 | `date` | yes | Recording start, `yyyy-MM-dd HH-mm-ss`. Used for stable ordering. |
 | `audio` | yes | Vault-relative stem of the two audio tracks (no extension). |
 | `source` | if imported | `import` when the meeting was made from an existing audio file rather than recorded. The file is stored as the `.system` track only (no `.mic`), transcript lines are `Speaker` (no You/Them split), and the Audio section embeds that one track under **Recording**. |

@@ -22,6 +22,8 @@ struct MeetingDetail: View {
 	let onSaveNotes: (String) -> Void
 	/// Persist the meeting's participants (`people:` frontmatter).
 	let onSavePeople: ([String]) -> Void
+	/// List the meetings a participant took part in.
+	let onShowPerson: (String) -> Void
 	@EnvironmentObject var settings: AppSettings
 	@Environment(\.openWindow) private var openWindow
 
@@ -279,6 +281,7 @@ struct MeetingDetail: View {
 	/// Who took part: a comma-separated field saved into the note's `people:`
 	/// frontmatter. Return or Save writes it; nothing generated ever overwrites it.
 	@ViewBuilder private var participantsRow: some View {
+		VStack(alignment: .leading, spacing: 6) {
 		HStack(spacing: 6) {
 			Image(systemName: "person.2").foregroundStyle(.secondary)
 				.help("Participants - saved as people: in the note's properties, given to transcription and the summary")
@@ -288,6 +291,22 @@ struct MeetingDetail: View {
 			if peopleChanged {
 				Button("Save") { savePeople() }.controlSize(.small)
 			}
+		}
+		if !savedPeople.isEmpty {
+			ScrollView(.horizontal, showsIndicators: false) {
+				HStack(spacing: 6) {
+					ForEach(savedPeople, id: \.self) { name in
+						Button { onShowPerson(name) } label: {
+							Text(name)
+								.padding(.horizontal, 8).padding(.vertical, 2)
+								.background(Capsule().fill(brand.opacity(0.15)))
+						}
+						.buttonStyle(.plain)
+						.help("Show meetings with \(name)")
+					}
+				}
+			}
+		}
 		}
 		.font(.callout)
 	}

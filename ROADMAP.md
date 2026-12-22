@@ -236,8 +236,8 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 ## Capture & product (the "Notion-grade" roadmap)
 
 - **Meetings by person.** Participants are stored as `people:` (macOS 0.42.0,
-  Windows 0.9.0). Next: a "People" filter in the meetings list (all meetings with
-  X - 1:1 prep, stakeholder tracking). Later, names from Zoom / Teams / Meet.
+  Windows 0.9.0), also as `person/…` tags, with a filter in the meetings list (macOS
+  0.47.0, Windows 0.15.0). Later, names from Zoom / Teams / Meet.
   **Calendar integration is on hold** (decided 2026-12-19): no pre-filling
   `people:` from event attendees for now.
 

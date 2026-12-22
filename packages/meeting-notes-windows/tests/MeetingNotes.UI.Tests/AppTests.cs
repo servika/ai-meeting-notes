@@ -183,6 +183,34 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public void Meetings_can_be_found_by_participant()
+    {
+        Configure();
+        Directory.CreateDirectory(Meetings);
+        foreach (var (title, day, people) in new[] { ("Budget", "03", "[Alice, Bob Smith]"), ("Hiring", "02", "[Alice]"), ("Retro", "01", "[]") })
+            File.WriteAllText(Path.Combine(Meetings, title + ".md"),
+                $"---\ntype: meeting\ntags: [meeting]\ndate: 2026-12-{day} 10-00-00\naudio: recordings/{title}\nduration: 1800\npeople: {people}\napp_version: 0.15.0\n---\n\n# {title}\n\n## Short summary\nText.\n");
+
+        using var app = new AppDriver(Exe);
+        Until("the list", () => app.Shows("Budget") && app.Shows("Retro"));
+        app.Click("PeopleFilterButton");
+        Shot("participant menu");
+        app.Menu("Alice (2)");
+        Until("only their meetings", () => app.Shows("Budget") && app.Shows("Hiring") && !app.Shows("Retro"));
+
+        app.Get("FolderViewToggle").Patterns.SelectionItem.Pattern.Select();
+        app.TreeItem("Budget").Patterns.SelectionItem.Pattern.Select();
+        app.ClickNamed("Meetings with Bob Smith");
+        Until("the other filter", () => app.Find("PersonFilterText")?.Name == "With Bob Smith" && !app.Shows("Hiring"));
+        Shot("filtered by participant");
+
+        app.Type("PeopleBox", "Alice, Carol");
+        app.Click("SavePeopleButton");
+        Until("the tags", () => File.ReadAllText(Path.Combine(Meetings, "Budget.md")).Contains("tags: [meeting, person/Alice, person/Carol]"));
+        Until("the unused filter to go", () => app.Shows("Retro"));   // nobody is called Bob Smith now
+    }
+
+    [Fact]
     public void Closing_keeps_it_running_and_quitting_keeps_the_meeting()
     {
         Configure();

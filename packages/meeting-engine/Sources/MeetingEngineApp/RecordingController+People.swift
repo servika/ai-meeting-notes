@@ -18,12 +18,15 @@ extension RecordingController {
 
 	/// The participants listed in a note's frontmatter (block or inline-flow list,
 	/// or a single scalar). Empty when there's no `people:` key.
-	static func people(in content: String) -> [String] {
+	static func people(in content: String) -> [String] { frontmatterList(peopleKey, in: content) }
+
+	/// A list in the frontmatter, however it's written: block, inline or one value.
+	static func frontmatterList(_ key: String, in content: String) -> [String] {
 		let lines = content.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
 		guard let fm = frontmatterRange(lines),
-			let i = (fm.lowerBound..<fm.upperBound).first(where: { lines[$0].hasPrefix("\(peopleKey):") })
+			let i = (fm.lowerBound..<fm.upperBound).first(where: { lines[$0].hasPrefix("\(key):") })
 		else { return [] }
-		let rest = lines[i].dropFirst(peopleKey.count + 1).trimmingCharacters(in: .whitespaces)
+		let rest = lines[i].dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces)
 		var names: [String] = []
 		if rest.hasPrefix("[") && rest.hasSuffix("]") {
 			names = splitFlowList(String(rest.dropFirst().dropLast()))
@@ -44,8 +47,9 @@ extension RecordingController {
 	/// A copy of `content` whose frontmatter lists `people` - replacing an existing
 	/// `people:` entry in place, adding one at its canonical spot (before `model:` /
 	/// `summary_model:` / `app_version:`) when missing, and removing it when the
-	/// list is empty. The rest of the note is left byte-for-byte alone.
+	/// list is empty. The participants' tags follow; the rest is left byte-for-byte alone.
 	static func noteWithPeople(_ content: String, _ people: [String]) -> String {
+		let content = noteWithPersonTags(content, from: Self.people(in: content), to: people)
 		var lines = content.components(separatedBy: "\n")
 		guard let fm = frontmatterRange(lines) else { return content }
 		let block = peopleFrontmatter(normalizedPeople(people))
@@ -103,9 +107,9 @@ extension RecordingController {
 	// MARK: YAML helpers
 
 	/// Index range of the frontmatter body (between the opening and closing `---`).
-	private static func frontmatterRange(_ lines: [String]) -> Range<Int>? {
-		guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return nil }
-		guard let close = lines.indices.dropFirst().first(where: { lines[$0].trimmingCharacters(in: .whitespaces) == "---" })
+	static func frontmatterRange(_ lines: [String]) -> Range<Int>? {
+		guard lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "---" else { return nil }
+		guard let close = lines.indices.dropFirst().first(where: { lines[$0].trimmingCharacters(in: .whitespacesAndNewlines) == "---" })
 		else { return nil }
 		return 1..<close
 	}

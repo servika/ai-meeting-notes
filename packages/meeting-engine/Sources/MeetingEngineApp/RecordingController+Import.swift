@@ -105,7 +105,7 @@ extension RecordingController {
 				// Re-resolved at write time: the note may have been renamed meanwhile.
 				let outURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: noteURL)
 				let note = Self.buildNote(title: outURL.deletingPathExtension().lastPathComponent, date: stamp,
-					audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL),
+					audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), tags: self.ownTags(at: outURL),
 					source: Self.importSource, personalNotes: self.personalNotes(at: outURL), summary: summary,
 					transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
 				try note.write(to: outURL, atomically: true, encoding: .utf8)

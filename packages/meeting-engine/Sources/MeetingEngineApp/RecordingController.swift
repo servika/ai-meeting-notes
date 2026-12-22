@@ -161,7 +161,7 @@ final class RecordingController: ObservableObject {
 				let audioExt = Self.finalizeAudio(systemWav: result.systemURL.path, micWav: result.micURL.path, policy: policy)
 				let noteURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
 				let title = noteURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, people: self.people(at: noteURL), personalNotes: self.personalNotes(at: noteURL), summary: summary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
+				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, people: self.people(at: noteURL), tags: self.ownTags(at: noteURL), personalNotes: self.personalNotes(at: noteURL), summary: summary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: summaryModel)
 				try note.write(to: noteURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: result.duration, model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				let saved = "Saved \(noteURL.lastPathComponent)" + Self.audioStatusSuffix(policy)
@@ -171,7 +171,7 @@ final class RecordingController: ObservableObject {
 				// Keep the recording as a re-generatable note.
 				let noteURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: fallbackURL)
 				let title = noteURL.deletingPathExtension().lastPathComponent
-				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, people: self.people(at: noteURL), personalNotes: self.personalNotes(at: noteURL), summary: "",
+				let note = Self.buildNote(title: title, date: stamp, audioBase: audioBase, durationSeconds: Int(result.duration.rounded()), speakerCount: speakers, people: self.people(at: noteURL), tags: self.ownTags(at: noteURL), personalNotes: self.personalNotes(at: noteURL), summary: "",
 					transcript: "_Transcription stopped. Open this meeting and click Re-generate to process it._")
 				try? note.write(to: noteURL, atomically: true, encoding: .utf8)
 				self.finish(status: "Stopped - re-generate when ready")
@@ -248,7 +248,7 @@ final class RecordingController: ObservableObject {
 				let outTitle = outURL.deletingPathExtension().lastPathComponent
 				// Your own notes are carried across untouched - a re-generate replaces
 				// what the model wrote, never what you wrote.
-				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), source: source, personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
+				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), tags: self.ownTags(at: outURL), source: source, personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
 				try note.write(to: outURL, atomically: true, encoding: .utf8)
 				Self.recordRate(audioSeconds: Double(dur), model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
 				if let summaryError {
@@ -593,9 +593,9 @@ final class RecordingController: ObservableObject {
 	/// the audio was deleted after transcription.
 	/// Internal rather than private so the tests can pin the note format (it has to
 	/// stay byte-compatible with the Windows app - see NOTE-FORMAT.md).
-	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, people: [String] = [], source: String = "", personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
+	static func buildNote(title: String, date: String, audioBase: String, durationSeconds: Int, speakerCount: Int = 0, people: [String] = [], tags: [String] = [], source: String = "", personalNotes: String = "", summary: String, transcript: String, audioExt: String? = "wav", model: String = "", summaryModel: String = "") -> String {
 		let audioName = (audioBase as NSString).lastPathComponent
-		var s = "---\ntype: meeting\ntags: [meeting]\ndate: \(date)\naudio: \(audioBase)\n"
+		var s = "---\ntype: meeting\n\(tagsFrontmatter(people: people, own: tags))date: \(date)\naudio: \(audioBase)\n"
 		// Where the audio came from when it wasn't recorded here (`import`).
 		if !source.isEmpty { s += "source: \(source)\n" }
 		if durationSeconds > 0 { s += "duration: \(durationSeconds)\n" }
