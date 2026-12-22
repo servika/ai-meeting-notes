@@ -114,7 +114,8 @@ public sealed class AppDriver : IDisposable
         var found = WaitFor($"tray item \"{item}\"", () => _ui.GetDesktop()
             .FindFirstDescendant(c => c.ByProcessId(Process.Id).And(c.ByName(item)).And(c.ByControlType(ControlType.MenuItem))));
         Shot("tray menu");
-        found.AsMenuItem().Invoke();
+        // Returns only once the click is handled - for Quit that includes the user's answer.
+        _ = Task.Run(() => { try { found.AsMenuItem().Invoke(); } catch { } });
     }
 
     private delegate bool EnumProc(nint hwnd, nint param);
