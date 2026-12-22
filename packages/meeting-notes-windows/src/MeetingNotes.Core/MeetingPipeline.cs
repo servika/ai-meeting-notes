@@ -47,20 +47,24 @@ public sealed class MeetingPipeline(
         // run to completion and write a note after a cancellation.
         ct.ThrowIfCancellationRequested();
 
+        // Asked again before every read and write below: the note may be renamed
+        // while this runs.
+        string Title() => store.CurrentTitle(audioBase, title);
+        var startTitle = Title();
+
         // Participants listed on the note: their names go into whisper's prompt
         // (spelling) and to the summary model (who took part).
-        var people = store.ReadPeople(title);
+        var people = store.ReadPeople(startTitle);
         var hint = NoteFormat.WhisperHint(opts.VocabularyHint, people);
         // An imported file is the whole meeting on one track: nobody on it is
         // "You" or "Them", so its lines are "Speaker".
-        var imported = store.ReadSource(title) == NoteFormat.ImportSource;
+        var imported = store.ReadSource(startTitle) == NoteFormat.ImportSource;
         // What a previous run wrote. If this run's summary fails, it stays - along with
         // the model credited for it - instead of being replaced with nothing.
-        var previous = store.ReadSummary(title);
+        var previous = store.ReadSummary(startTitle);
         // Link the tracks that exist: re-generating a compressed meeting must not
         // point its note back at .wav files that are gone.
-        var audioExt = !File.Exists(systemWav) && !File.Exists(micWav) ? "wav"
-            : new[] { systemWav, micWav }.Any(t => AudioRetention.IsWav(t) && File.Exists(t)) ? "wav" : "m4a";
+        var audioExt = AudioRetention.LinkExtension(systemWav, micWav);
         var model = opts.Transcribe ? ModelDownloader.DisplayName(opts.WhisperModelPath) : "";
         var otherLabel = imported ? NoteFormat.ImportedSpeakerLabel : "Them";
 
@@ -69,11 +73,13 @@ public sealed class MeetingPipeline(
             progress?.Report(new(0.05, "Transcribing microphone…"));
             var segments = new List<TranscriptSegment>();
             if (File.Exists(micWav))
-                segments.AddRange(await transcriber.TranscribeAsync(micWav, opts.WhisperModelPath, "You", opts.Language, ct, hint));
+                segments.AddRange(await transcriber.TranscribeAsync(micWav, opts.WhisperModelPath, "You", opts.Language, ct, hint,
+                    Part(progress, 0.05, 0.45, "Transcribing microphone…")));
 
             progress?.Report(new(0.45, "Transcribing system audio…"));
             if (File.Exists(systemWav))
-                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, otherLabel, opts.Language, ct, hint));
+                segments.AddRange(await transcriber.TranscribeAsync(systemWav, opts.WhisperModelPath, otherLabel, opts.Language, ct, hint,
+                    Part(progress, 0.45, 0.85, "Transcribing system audio…")));
 
             progress?.Report(new(0.85, "Merging tracks…"));
             segments = Transcriber.RemoveCrossTrackEchoes(segments);
@@ -84,7 +90,7 @@ public sealed class MeetingPipeline(
             if (transcript.Length > 0)
             {
                 progress?.Report(new(0.87, "Saving transcript…"));
-                store.WriteNote(title, date, audioBase, durationSeconds, speakerCount,
+                store.WriteNote(Title(), date, audioBase, durationSeconds, speakerCount,
                     previous.Summary, transcript, opts.AppVersion, audioExt, previous.Model, model);
             }
 
@@ -100,7 +106,7 @@ public sealed class MeetingPipeline(
                     // disk, handed to the model as their own emphasis.
                     summary = await summarizer.SummarizeAsync(
                         transcript, opts.SummaryPrompt, opts.Engine, ct, sumProgress,
-                        notes: store.ReadPersonalNotes(title), vocabulary: opts.VocabularyHint,
+                        notes: store.ReadPersonalNotes(Title()), vocabulary: opts.VocabularyHint,
                         people: people, singleTrack: imported);
                     // Only credit a model that actually produced text.
                     if (summary.Length > 0) summaryModel = opts.Engine.Label;
@@ -122,8 +128,19 @@ public sealed class MeetingPipeline(
         ct.ThrowIfCancellationRequested();
         progress?.Report(new(0.98, "Saving note…"));
         var path = store.WriteNote(
-            title, date, audioBase, durationSeconds, speakerCount,
+            Title(), date, audioBase, durationSeconds, speakerCount,
             summary, transcript, opts.AppVersion, audioExt, summaryModel, model);
         return new PipelineResult(path, summaryWarning);
+    }
+
+    /// <summary>One track's 0…1 progress as its share of the whole run.</summary>
+    private static IProgress<double>? Part(
+        IProgress<PipelineProgress>? progress, double from, double to, string status) =>
+        progress is null ? null : new Relay(p => progress.Report(new(from + p * (to - from), status)));
+
+    // Unlike Progress<T> this forwards on the calling thread, so reports stay in order.
+    private sealed class Relay(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
     }
 }

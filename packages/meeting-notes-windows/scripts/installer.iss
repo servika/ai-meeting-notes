@@ -34,6 +34,9 @@ WizardStyle=modern
 ; Use Restart Manager to close a running instance during an in-place upgrade,
 ; so locked exe/DLLs in {app} don't fail the install.
 CloseApplications=yes
+; The app keeps running in the tray after its window is closed. Ask to quit it first,
+; so an update never cuts a recording short. Same name as App.xaml.cs.
+AppMutex=AIMeetingNotes.SingleInstance
 RestartApplications=no
 
 [Files]

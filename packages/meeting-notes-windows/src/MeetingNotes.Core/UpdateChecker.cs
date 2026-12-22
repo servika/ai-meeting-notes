@@ -8,27 +8,56 @@ namespace MeetingNotes.Core;
 /// outbound request to the public GitHub API, throttled to once a day.
 /// Port of macOS UpdateChecker.swift.
 /// </summary>
-public sealed class UpdateChecker
+public sealed class UpdateChecker(string? statePath = null)
 {
-    private static readonly string LastCheckFile = Path.Combine(
+    // What the last check found is kept too: checks run once a day, and the banner
+    // should still be there when the app is reopened in between.
+    private readonly string _statePath = statePath ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MeetingNotes", "last-update-check");
+        "MeetingNotes", "update-check.json");
 
-    public string? LatestVersion { get; private set; }
-    public string? ReleaseUrl { get; private set; }
+    private sealed record State(
+        DateTime CheckedAt = default, string? Latest = null, string? Url = null, string? Dismissed = null);
+    private State _state = new();
+
+    public string? LatestVersion => _state.Latest;
+    public string? ReleaseUrl => _state.Url;
     public bool UpdateAvailable => LatestVersion is not null && IsNewer(LatestVersion, BuildInfo.Version);
+
+    /// <summary>An update the user hasn't dismissed.</summary>
+    public bool ShouldNotify => UpdateAvailable && _state.Dismissed != LatestVersion;
+
+    /// <summary>Don't show the banner for this version again (a newer one will show).</summary>
+    public void Dismiss()
+    {
+        _state = _state with { Dismissed = LatestVersion };
+        Save();
+    }
 
     public async Task CheckIfDueAsync(HttpClient http)
     {
-        if (File.Exists(LastCheckFile))
+        try
         {
-            var last = File.GetLastWriteTimeUtc(LastCheckFile);
-            if ((DateTime.UtcNow - last).TotalHours < 24) return;
+            if (File.Exists(_statePath))
+                _state = JsonSerializer.Deserialize<State>(File.ReadAllText(_statePath)) ?? new();
         }
+        catch { /* unreadable: check again */ }
+        if ((DateTime.UtcNow - _state.CheckedAt).TotalHours is >= 0 and < 24) return;
         await CheckAsync(http);
     }
 
-    public async Task CheckAsync(HttpClient http)
+    private void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
+            File.WriteAllText(_statePath, JsonSerializer.Serialize(_state));
+        }
+        catch { /* best effort */ }
+    }
+
+    /// <summary>Check now. False when GitHub couldn't be asked.</summary>
+    public async Task<bool> CheckAsync(HttpClient http)
     {
         try
         {
@@ -42,10 +71,10 @@ public sealed class UpdateChecker
             req.Headers.UserAgent.Add(new ProductInfoHeaderValue("MeetingNotes", BuildInfo.Version));
 
             using var resp = await http.SendAsync(req, cts.Token);
-            if (!resp.IsSuccessStatusCode) return;
+            if (!resp.IsSuccessStatusCode) return false;
             var json = await resp.Content.ReadAsStringAsync(cts.Token);
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return false;
 
             foreach (var rel in doc.RootElement.EnumerateArray())
             {
@@ -55,27 +84,27 @@ public sealed class UpdateChecker
                 var tagStr = tag.GetString() ?? "";
                 if (!tagStr.StartsWith("win-v", StringComparison.Ordinal)) continue;
 
-                LatestVersion = tagStr[5..]; // strip "win-v"
-                ReleaseUrl = rel.TryGetProperty("html_url", out var url)
-                    ? url.GetString()
-                    : "https://github.com/servika/ai-meeting-notes/releases/latest";
+                _state = _state with
+                {
+                    Latest = tagStr[5..], // strip "win-v"
+                    Url = rel.TryGetProperty("html_url", out var url)
+                        ? url.GetString()
+                        : "https://github.com/servika/ai-meeting-notes/releases/latest",
+                };
                 break;
             }
+            return true;
         }
         catch
         {
-            // Best effort - don't crash on network errors.
+            return false;   // best effort - don't crash on network errors
         }
         finally
         {
             // Always record the check time, even on failure, so a rate-limited or
             // offline launch doesn't re-hit GitHub on every startup.
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(LastCheckFile)!);
-                File.WriteAllText(LastCheckFile, DateTime.UtcNow.ToString("O"));
-            }
-            catch { /* best effort */ }
+            _state = _state with { CheckedAt = DateTime.UtcNow };
+            Save();
         }
     }
 

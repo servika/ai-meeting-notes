@@ -38,19 +38,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private string _recordTitle = "";
     private int _personalNoteCount;
     private CancellationTokenSource? _processingCts;
-    private List<Meeting> _allMeetings = [];
+    private MeetingStore _recordStore = new("");   // where the current recording's note lives
+    private string _activeAudio = "";              // audio base being recorded or processed
+
+    private bool IsBusy => _recording || _stopping || _processing;
 
     // Progress / ETA
     private DateTime _processStart;
     private readonly DispatcherTimer _elapsedTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-
-    // Auto-hides the "Settings saved" confirmation bar.
-    private DispatcherTimer? _settingsSavedTimer;
+    private readonly ProcessingEstimate _estimate = new(
+        Path.Combine(Path.GetDirectoryName(SettingsPath)!, "processing-rates.json"));
 
     // Audio player
     private AudioPlayer? _player;
     private bool _sliderDragging;
-    private string _currentNoteContent = "";
 
     // Meeting detection
     private readonly MeetingDetector _detector = new();
@@ -64,15 +65,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // Update checker
     private readonly UpdateChecker _updateChecker = new();
 
-    // System tray
-    private System.Windows.Forms.NotifyIcon? _trayIcon;
-
     public MainWindow()
     {
         InitializeComponent();
+        _ollama = new OllamaClient(_http);
         ModelPicker.ItemsSource = ModelDownloader.Available;
-        ModelPicker.SelectedItem = "base";
+        var ram = ModelAdvice.SystemRamGB;
+        ModelPicker.SelectedItem = ModelAdvice.Whisper(ram);
+        ModelAdviceText.Text = $"Recommended for this PC ({ram} GB): {ModelAdvice.Whisper(ram)}";
+        PullPicker.ItemsSource = ModelAdvice.OllamaSuggestions(ram);
+        PullPicker.SelectedIndex = 0;
+        PullAdviceText.Text = $"Recommended for this PC ({ram} GB): {ModelAdvice.Ollama(ram)}"
+            + (ram < 12 ? ". With little memory, Claude gives better summaries." : "");
         VersionLabel.Text = $"v{AppVersion}";
+        AboutVersionText.Text = $"Version {AppVersion}";
 
         SpeedPicker.ItemsSource = AudioPlayer.Speeds.Select(s =>
             s == (int)s ? $"{(int)s}×" : $"{s:0.#}×").ToArray();
@@ -82,10 +88,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         PopulateMicDevices();
         LoadSettings();
-        ShowPrompt();
-        ApplyDefaults();
-        RefreshMeetings();
         SetupTrayIcon();
+        RefreshMeetings();
+        UpdateUiState();
         SetupMeetingDetection();
 
         Loaded += async (_, _) => await CheckForUpdatesAsync();
@@ -93,89 +98,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; ImportAudio(); }
         };
-        Closing += (_, _) =>
-        {
-            _trayIcon?.Dispose();
-            _player?.Dispose();
-            _detector.Dispose();
-        };
+        Closing += OnWindowClosing;
 
         // Auto-stop on sleep/lock
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
-    }
-
-    // ---- system tray ----
-
-    private void SetupTrayIcon()
-    {
-        _trayIcon = new System.Windows.Forms.NotifyIcon
-        {
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(
-                System.Reflection.Assembly.GetExecutingAssembly().Location)
-                ?? System.Drawing.SystemIcons.Application,
-            Text = "AI Meeting Notes",
-            Visible = true,
-        };
-
-        var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Open AI Meeting Notes", null, (_, _) => { Show(); Activate(); });
-        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        var recordItem = new System.Windows.Forms.ToolStripMenuItem("Start Recording");
-        recordItem.Click += (_, _) => Dispatcher.Invoke(() =>
-        {
-            Show(); Activate();
-            if (!_recording && !_processing) StartRecording();
-        });
-        menu.Items.Add(recordItem);
-        var noteItem = new System.Windows.Forms.ToolStripMenuItem("Add a Note…");
-        noteItem.Click += (_, _) => Dispatcher.Invoke(() =>
-        {
-            Show(); Activate();
-            if (_recording) PersonalNoteBox.Focus();
-        });
-        menu.Items.Add(noteItem);
-        var importItem = new System.Windows.Forms.ToolStripMenuItem("Import Audio…");
-        importItem.Click += (_, _) => Dispatcher.Invoke(() => { Show(); Activate(); ImportAudio(); });
-        menu.Items.Add(importItem);
-        menu.Opening += (_, _) =>
-        {
-            noteItem.Enabled = _recording;
-            importItem.Enabled = !_recording && !_processing;
-        };
-        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Quit", null, (_, _) => Application.Current.Shutdown());
-        _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(() => { Show(); Activate(); });
-    }
-
-    private void UpdateTrayIcon()
-    {
-        if (_trayIcon is null) return;
-        _trayIcon.Text = _recording ? "● Recording…"
-            : _processing ? $"Processing {_lastProgressPercent}%"
-            : "AI Meeting Notes - Ready";
-    }
-
-    // ---- meeting detection ----
-
-    private void SetupMeetingDetection()
-    {
-        _detector.IsBusy = () => _recording || _processing;
-        _detector.IsEnabled = () => DetectMeetingsCheck.IsChecked == true;
-        _detector.MeetingDetected += () => Dispatcher.Invoke(() =>
-        {
-            DetectedBanner.Visibility = Visibility.Visible;
-            ShowToast("Meeting detected", "Another app is using your microphone. Start recording?");
-        });
-        _detector.Start();
-    }
-
-    private void OnDetectedRecordClick(object sender, RoutedEventArgs e)
-    {
-        _detector.Clear();
-        DetectedBanner.Visibility = Visibility.Collapsed;
-        if (!_recording && !_processing) StartRecording();
     }
 
     // ---- auto-stop ----
@@ -222,8 +149,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (Math.Max(SystemLevel.Value, MicLevel.Value) > SilenceLevel)
             _lastSound = now;
 
-        if (!int.TryParse(AutoStopMinutesBox.Text, out var mins)) mins = 5;
-        if ((now - _lastSound).TotalMinutes >= Math.Max(1, mins))
+        var mins = AutoStopMinutes;
+        if ((now - _lastSound).TotalMinutes >= mins)
         {
             // A live mic delivers buffers even in a silent room. If none arrived for
             // a while, this is a device that went quiet, not a meeting that did - say
@@ -285,98 +212,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             Dispatcher.Invoke(() => AutoStop("screen locked"));
     }
 
-    // ---- update checker ----
-
-    private async Task CheckForUpdatesAsync()
-    {
-        await _updateChecker.CheckIfDueAsync(_http);
-        if (_updateChecker.UpdateAvailable)
-        {
-            UpdateText.Text = $"Version {_updateChecker.LatestVersion} is available.";
-            UpdateBanner.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void OnDismissUpdate(object sender, RoutedEventArgs e)
-        => UpdateBanner.Visibility = Visibility.Collapsed;
-
-    private void OnDownloadUpdate(object sender, RoutedEventArgs e)
-    {
-        if (_updateChecker.ReleaseUrl is { } url)
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-    }
-
-    // ---- toast notifications ----
-
-    private void ShowToast(string title, string message)
-    {
-        _trayIcon?.ShowBalloonTip(5000, title, message, System.Windows.Forms.ToolTipIcon.Info);
-    }
-
-    // ---- browse dialogs ----
-
-    private void PopulateMicDevices()
-    {
-        var devices = new List<Audio.InputDevice> { new("", "Default microphone") };
-        try { devices.AddRange(MeetingRecorder.InputDevices()); } catch { }
-        MicPicker.ItemsSource = devices;
-        MicPicker.SelectedValue = "";
-    }
-
-    private void ApplyDefaults()
-    {
-        if (string.IsNullOrWhiteSpace(WhisperBox.Text))
-            WhisperBox.Text = ModelDownloader.ResolveWhisperCli();
-        if (string.IsNullOrWhiteSpace(ModelBox.Text))
-        {
-            var installed = ModelDownloader.Available.FirstOrDefault(ModelDownloader.IsInstalled);
-            if (installed is not null) ModelBox.Text = ModelDownloader.ModelPath(installed);
-        }
-    }
-
-    private void OnBrowseVault(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFolderDialog { Title = "Choose your notes folder" };
-        if (dlg.ShowDialog() == true) { VaultBox.Text = dlg.FolderName; RefreshMeetings(); }
-    }
-
-    private void OnBrowseModel(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Filter = "Whisper model (*.bin)|*.bin|All files|*.*" };
-        if (dlg.ShowDialog() == true) ModelBox.Text = dlg.FileName;
-    }
-
-    private void OnBrowseWhisper(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Filter = "whisper-cli (*.exe)|*.exe|All files|*.*" };
-        if (dlg.ShowDialog() == true) WhisperBox.Text = dlg.FileName;
-    }
-
-    // ---- model download ----
-
-    private async void OnDownloadModel(object sender, RoutedEventArgs e)
-    {
-        if (ModelPicker.SelectedItem is not string model) return;
-        if (ModelDownloader.IsInstalled(model))
-        {
-            ModelBox.Text = ModelDownloader.ModelPath(model);
-            StatusText.Text = $"{model} already downloaded.";
-            return;
-        }
-        DownloadButton.IsEnabled = false;
-        StatusText.Text = $"Downloading {model}…";
-        var progress = new Progress<double>(p => DownloadProgress.Value = p);
-        try
-        {
-            var path = await new ModelDownloader(_http).DownloadAsync(model, progress);
-            ModelBox.Text = path;
-            ShowLanguageModels(LanguageModels());   // offer the new model there too
-            StatusText.Text = $"Downloaded {Path.GetFileName(path)}.";
-        }
-        catch (Exception ex) { StatusText.Text = "Download failed: " + ex.Message; }
-        finally { DownloadButton.IsEnabled = true; DownloadProgress.Value = 0; }
-    }
-
     // ---- recording ----
 
     private async void OnRecordClick(object sender, RoutedEventArgs e)
@@ -387,21 +222,22 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void StartRecording()
     {
-        if (string.IsNullOrWhiteSpace(VaultBox.Text))
+        if (IsBusy) return;
+        if (!HasNotesFolder)
         {
             StatusText.Text = "Choose a notes folder first (Settings → Notes folder).";
             return;
         }
 
-        _detector.Clear();
-        DetectedBanner.Visibility = Visibility.Collapsed;
+        HideMeetingPrompt();
         CaptureLostBanner.Visibility = Visibility.Collapsed;
 
         var name = "Meeting " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss");
         _recordStart = DateTime.Now;
         _recordTitle = name;
         _audioBase = "recordings/" + name;
-        _outBase = Path.Combine(VaultBox.Text, "recordings", name);
+        _recordStore = new MeetingStore(MeetingsDir);
+        _outBase = Path.Combine(MeetingsDir, "recordings", name);
         Directory.CreateDirectory(Path.GetDirectoryName(_outBase)!);
 
         _recorder = new MeetingRecorder();
@@ -427,16 +263,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         DiagnosticLog.Write($"record: started \"{name}\"");
         _recording = true;
         _stopping = false;
-        RecordButton.Content = "■ Stop & Process";
+        _activeAudio = _audioBase;
+        _detector.Dismiss();   // this call is taken care of, also once the recording stops
         StatusText.Text = "Recording…";
         _personalNoteCount = 0;
         PersonalNoteBox.Text = "";
         RecordPeopleBox.Text = "";
         PersonalNoteCount.Text = "";
         PersonalNotePanel.Visibility = Visibility.Visible;
-        ImportButton.Visibility = Visibility.Collapsed;
         StartAutoStopWatchdog();
-        UpdateTrayIcon();
+        // In the list from the start, and there to re-generate from whatever happens next.
+        try { File.WriteAllText(_recordStore.NotePath(name), RecordingStub()); }
+        catch (Exception ex) { DiagnosticLog.Exception("record: note", ex); }
+        RefreshMeetings(_audioBase);
+        UpdateUiState();
     }
 
     // A recording track died mid-meeting. The recorder already tried to reconnect it;
@@ -460,11 +300,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _stopping = true;
 
         StopAutoStopWatchdog();
-        RecordButton.IsEnabled = false;
         SaveRecordingPeople();   // typed but never confirmed with Enter
         PersonalNotePanel.Visibility = Visibility.Collapsed;
-        ImportButton.Visibility = Visibility.Visible;
         StatusText.Text = "Stopping…";
+        UpdateUiState();
+        var duration = (int)(DateTime.Now - _recordStart).TotalSeconds;
         try
         {
             var stage = new Progress<string>(s => StatusText.Text = s);
@@ -473,14 +313,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _recorder = null;
             _recording = false;
             SystemLevel.Value = MicLevel.Value = 0;
-            RecordButton.Content = "● Record";
-            UpdateTrayIcon();
 
-            var duration = (int)(DateTime.Now - _recordStart).TotalSeconds;
-            var title = _recordTitle;
-
-            await RunPipelineAsync(result.SystemPath, result.MicPath, title, _recordStart,
-                _audioBase, duration, result.MicWarning);
+            if (_quitting)
+            {
+                KeepRecording(_recordStore, _recordTitle, _recordStart, _audioBase, duration, NoteFormat.StoppedPlaceholder);
+                return;
+            }
+            await RunPipelineAsync(_recordStore, result.SystemPath, result.MicPath, _recordTitle, _recordStart,
+                _audioBase, duration, applyRetention: true, result.MicWarning);
         }
         catch (Exception ex)
         {
@@ -492,16 +332,32 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _recorder = null;
             _recording = false;
             SystemLevel.Value = MicLevel.Value = 0;
-            RecordButton.Content = "● Record";
-            UpdateTrayIcon();
+            KeepRecording(_recordStore, _recordTitle, _recordStart, _audioBase, duration, NoteFormat.FailedPlaceholder(ex.Message));
             StatusText.Text = "Stop failed: " + ex.Message;
         }
         finally
         {
+            // Whatever happened above, the user can always record again.
             _stopping = false;
-            // Last line of defence for the symptom this fixes: whatever happened
-            // above, the user can always record again.
-            if (!_processing) RecordButton.IsEnabled = true;
+            if (!_processing) _activeAudio = "";
+            RefreshMeetings();
+            UpdateUiState();
+        }
+    }
+
+    /// <summary>Leave a note the recording can be re-generated from. Returns whether it still needs that.</summary>
+    private static bool KeepRecording(MeetingStore store, string title, DateTime date, string audioBase,
+        int duration, string placeholder, string audioExt = "wav")
+    {
+        try
+        {
+            var path = store.KeepForRegenerate(title, date, audioBase, duration, placeholder, AppVersion, audioExt);
+            return NoteFormat.HasPlaceholderTranscript(File.ReadAllText(path));
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Exception("record: keep note", ex);
+            return true;
         }
     }
 
@@ -518,15 +374,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (text.Length == 0) return;
         try
         {
-            var path = new MeetingStore(VaultBox.Text).NotePath(_recordTitle);
-            var created = !File.Exists(path);
+            var path = RecordingNotePath();
             NoteFormat.AppendPersonalNote(path, text, (DateTime.Now - _recordStart).TotalSeconds,
                 RecordingStub);
             _personalNoteCount++;
             PersonalNoteBox.Text = "";
             PersonalNoteCount.Text = _personalNoteCount == 1 ? "1 note added" : $"{_personalNoteCount} notes added";
-            if (created) { RefreshMeetings(); SelectMeetingByTitle(_recordTitle); }
-            else if (SelectedMeeting()?.Path == path) ReloadSelectedMeeting();
+            RefreshMeetings();
         }
         catch (Exception ex)
         {
@@ -538,7 +392,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // The note for the meeting being recorded, before the pipeline writes it.
     private string RecordingStub() => NoteFormat.BuildNote(
         _recordTitle, _recordStart.ToString("yyyy-MM-dd HH-mm-ss"), _audioBase, 0, 0, "",
-        "_Recording in progress…_", AppVersion);
+        NoteFormat.RecordingPlaceholder, AppVersion);
+
+    // Looked up each time: the note can be renamed during the meeting.
+    private string RecordingNotePath() =>
+        _recordStore.NotePath(_recordStore.CurrentTitle(_audioBase, _recordTitle));
 
     // ---- participants ----
 
@@ -556,18 +414,19 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // up for whisper's prompt and the summary.
     private void SaveRecordingPeople()
     {
-        if (!_recording || string.IsNullOrWhiteSpace(VaultBox.Text)) return;
+        if (!_recording) return;
         var people = NoteFormat.ParsePeopleInput(RecordPeopleBox.Text);
         try
         {
-            var path = new MeetingStore(VaultBox.Text).NotePath(_recordTitle);
-            var created = !File.Exists(path);
-            if (created && people.Count == 0) return;
-            if (created) File.WriteAllText(path, RecordingStub());
-            MeetingStore.SavePeople(path, people);
+            var path = RecordingNotePath();
+            if (!File.Exists(path))
+            {
+                if (people.Count == 0) return;
+                File.WriteAllText(path, RecordingStub());
+            }
+            if (!MeetingStore.SavePeople(path, people)) return;
             RecordPeopleBox.Text = string.Join(", ", people);
-            if (created) { RefreshMeetings(); SelectMeetingByTitle(_recordTitle); }
-            else if (SelectedMeeting()?.Path == path) ReloadSelectedMeeting();
+            RefreshMeetings();
         }
         catch (Exception ex)
         {
@@ -576,55 +435,23 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
     }
 
-    private void OnPeopleKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        OnSavePeople(sender, e);
-    }
-
-    private void OnSavePeople(object sender, RoutedEventArgs e)
-    {
-        if (SelectedMeeting() is not { } m) return;
-        try
-        {
-            var people = NoteFormat.ParsePeopleInput(PeopleBox.Text);
-            StatusText.Text = MeetingStore.SavePeople(m.Path, people) ? "Participants saved." : "No changes.";
-            if (_recording && m.Title == _recordTitle) RecordPeopleBox.Text = string.Join(", ", people);
-            ReloadSelectedMeeting();
-        }
-        catch (Exception ex) { StatusText.Text = "Couldn't save participants: " + ex.Message; }
-    }
-
-    private void OnSaveMyNotes(object sender, RoutedEventArgs e)
-    {
-        if (SelectedMeeting() is not { } m) return;
-        try
-        {
-            StatusText.Text = MeetingStore.SavePersonalNotes(m.Path, MyNotesBox.Text)
-                ? "My notes saved." : "No changes.";
-            ReloadSelectedMeeting();
-        }
-        catch (Exception ex) { StatusText.Text = "Couldn't save notes: " + ex.Message; }
-    }
-
-    private void ReloadSelectedMeeting() => OnMeetingSelected(MeetingList, null!);
-
     // ---- pipeline (shared by record + re-generate) ----
 
-    private int _lastProgressPercent;
+    private double _lastFraction;
 
     private async Task RunPipelineAsync(
-        string systemWav, string micWav, string title, DateTime date,
-        string audioBase, int duration, string? micWarning = null)
+        MeetingStore store, string systemWav, string micWav, string title, DateTime date,
+        string audioBase, int duration, bool applyRetention, string? micWarning = null)
     {
         _processing = true;
+        _activeAudio = audioBase;
         _processingCts = new CancellationTokenSource();
         _processStart = DateTime.Now;
-        _lastProgressPercent = 0;
-        SetProcessingUI(true);
+        _lastFraction = 0;
+        ResetProgress();
         _elapsedTimer.Start();
-        UpdateTrayIcon();
+        UpdateUiState();
+        FillList();
 
         DiagnosticLog.Write($"pipeline: start \"{title}\", {duration}s, "
             + $"system={Path.GetFileName(systemWav)} mic={Path.GetFileName(micWav)}");
@@ -637,16 +464,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 lastLoggedStatus = p.Status;
                 DiagnosticLog.Write($"pipeline: {(int)(p.Fraction * 100)}% {p.Status}");
             }
-            _lastProgressPercent = (int)(p.Fraction * 100);
-            ProcessingProgress.Value = _lastProgressPercent;
-            ProgressPercent.Text = $"{_lastProgressPercent}%";
+            _lastFraction = p.Fraction;
+            ProcessingProgress.Value = DetailProgress.Value = p.Fraction * 100;
+            ProgressPercent.Text = $"{(int)(p.Fraction * 100)}%";
             StatusText.Text = p.Status;
+            ShowDetailProgress();
             UpdateTrayIcon();
         });
 
         try
         {
-            var store = new MeetingStore(VaultBox.Text);
             var pipeline = new MeetingPipeline(
                 new WhisperTranscriber(WhisperBox.Text,
                     (src, dst) => AudioImporter.ConvertToWhisperWav(src, dst),
@@ -655,12 +482,15 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 store);
             StashPrompt();
             var language = MeetingLanguages.Code(LanguageBox.Text);
+            var modelPath = MeetingLanguages.ModelFor(language, ModelPath, LanguageModels());
+            var modelName = ModelDownloader.DisplayName(modelPath);
+            _estimate.Begin(duration, modelName);
             var opts = new PipelineOptions
             {
                 Transcribe = TranscribeCheck.IsChecked == true,
                 Summarize = SummarizeCheck.IsChecked == true,
                 Language = language,
-                WhisperModelPath = MeetingLanguages.ModelFor(language, ModelBox.Text, LanguageModels()),
+                WhisperModelPath = modelPath,
                 SummaryPrompt = SummaryPrompts.Resolve(ActiveSummaryModel, _promptOverrides, language),
                 VocabularyHint = VocabularyBox.Text,
                 Engine = BuildEngine(),
@@ -679,37 +509,44 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
             // Audio retention: compress or delete after successful transcription,
             // then rewrite the note's audio embeds to match - the pipeline wrote the
-            // note with .wav links before the final extension was known.
-            if (opts.Transcribe && opts.AudioRetention != "original")
+            // note with .wav links before the final extension was known. Only for a new
+            // recording or import: re-generating must never touch existing audio.
+            var policy = applyRetention && opts.Transcribe ? opts.AudioRetention : "original";
+            if (policy != "original")
             {
                 StatusText.Text = "Optimizing audio…";
                 await Task.Run(() =>
                 {
-                    var newExt = AudioCompressor.ApplyRetention(systemWav, micWav, opts.AudioRetention);
-                    AudioRetention.RewriteNote(result.NotePath, audioBase, newExt);
+                    var newExt = AudioCompressor.ApplyRetention(systemWav, micWav, policy);
+                    AudioRetention.RewriteNote(store.NotePath(store.CurrentTitle(audioBase, title)), audioBase, newExt);
                 });
             }
 
             var msg = "Done.";
             if (result.SummaryWarning is not null) msg = "⚠ " + result.SummaryWarning;
-            else if (opts.AudioRetention == "compressed") msg += " Audio compressed.";
-            else if (opts.AudioRetention == "delete") msg += " Audio removed.";
+            else if (policy == "compressed") msg += " Audio compressed.";
+            else if (policy == "delete") msg += " Audio removed.";
             if (micWarning is not null) msg += "  ⚠ " + micWarning;
             DiagnosticLog.Write($"pipeline: done → {result.NotePath}"
                 + (result.SummaryWarning is null ? "" : $" ({result.SummaryWarning})"));
             StatusText.Text = msg;
-            ShowToast("Meeting processed", title);
-            RefreshMeetings();
-            SelectMeetingByTitle(title);
+            if (opts.Transcribe)
+                _estimate.Record(duration, modelName, (DateTime.Now - _processStart).TotalSeconds);
+            ShowToast("Meeting processed", store.CurrentTitle(audioBase, title));
         }
         catch (OperationCanceledException)
         {
             DiagnosticLog.Write("pipeline: cancelled by user");
-            StatusText.Text = "Cancelled.";
+            var pending = KeepRecording(store, title, date, audioBase, duration, NoteFormat.StoppedPlaceholder,
+                AudioRetention.LinkExtension(systemWav, micWav));
+            StatusText.Text = pending ? "Stopped. Click Re-generate on the meeting when you're ready."
+                : "Stopped. The note keeps the transcript it has.";
         }
         catch (Exception ex)
         {
             DiagnosticLog.Exception("pipeline", ex);
+            KeepRecording(store, title, date, audioBase, duration, NoteFormat.FailedPlaceholder(ex.Message),
+                AudioRetention.LinkExtension(systemWav, micWav));
             StatusText.Text = "Processing failed: " + ex.Message;
         }
         finally
@@ -717,55 +554,58 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _processing = false;
             _processingCts?.Dispose();
             _processingCts = null;
-            SetProcessingUI(false);
             _elapsedTimer.Stop();
-            UpdateTrayIcon();
+            _activeAudio = "";
+            RefreshMeetings();
+            UpdateUiState();
         }
     }
 
-    private void SetProcessingUI(bool active)
+    /// <summary>Bring every button, banner and icon in line with what the app is doing.</summary>
+    private void UpdateUiState()
     {
-        RecordButton.IsEnabled = !active;
-        ImportButton.IsEnabled = !active;
-        ProgressPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        if (active)
-        {
-            // Re-arm the Stop button for every run - OnCancelClick disables it, and
-            // without this it would stay greyed out on the second and later runs.
-            CancelButton.IsEnabled = true;
-            ProcessingProgress.Value = 0;
-            ProgressPercent.Text = "0%";
-            ProgressElapsed.Text = "0s";
-            ProgressEta.Text = "";
-            StatusText.Text = "Processing…";
-        }
+        RecordButton.Content = _recording ? "■ Stop & Process" : "● Record";
+        RecordButton.IsEnabled = _recording ? !_stopping : !IsBusy && HasNotesFolder;
+        ImportButton.Visibility = _recording ? Visibility.Collapsed : Visibility.Visible;
+        ImportButton.IsEnabled = !IsBusy && HasNotesFolder;
+        LanguageBox.IsEnabled = !IsBusy;
+        ProgressPanel.Visibility = _processing ? Visibility.Visible : Visibility.Collapsed;
+        NoFolderBanner.Visibility = HasNotesFolder ? Visibility.Collapsed : Visibility.Visible;
+        EmptyTitle.Text = HasNotesFolder ? "No meeting selected" : "Welcome to AI Meeting Notes";
+        EmptyText.Text = HasNotesFolder ? "Record a meeting, or pick one from the list."
+            : "Choose a folder for your meeting notes, then download a speech model - and you're ready to record.";
+        EmptySetupButton.Visibility = HasNotesFolder ? Visibility.Collapsed : Visibility.Visible;
+        UpdateDetailState();
+        UpdateTrayIcon();
     }
+
+    private void ResetProgress()
+    {
+        CancelButton.IsEnabled = DetailCancelButton.IsEnabled = _processingCts is not null;
+        ProcessingProgress.Value = DetailProgress.Value = 0;
+        ProgressPercent.Text = "0%";
+        ProgressElapsed.Text = "0s";
+        ProgressEta.Text = "";
+        StatusText.Text = "Processing…";
+        ShowDetailProgress();
+    }
+
+    private void ShowDetailProgress() =>
+        DetailBusyText.Text = ProgressEta.Text.Length > 0 ? $"{StatusText.Text}  ·  {ProgressEta.Text}" : StatusText.Text;
 
     private void UpdateElapsedEta()
     {
-        var elapsed = DateTime.Now - _processStart;
-        ProgressElapsed.Text = FormatTime(elapsed.TotalSeconds);
-
-        if (_lastProgressPercent > 5 && _lastProgressPercent < 99)
-        {
-            var rate = _lastProgressPercent / elapsed.TotalSeconds;
-            var remaining = (100 - _lastProgressPercent) / Math.Max(rate, 0.001);
-            ProgressEta.Text = remaining > 2 ? $"~{FormatTime(remaining)} left" : "finishing…";
-        }
-    }
-
-    private static string FormatTime(double seconds)
-    {
-        var s = Math.Max(0, (int)seconds);
-        return s >= 3600 ? $"{s / 3600}:{(s % 3600) / 60:D2}:{s % 60:D2}"
-            : s >= 60 ? $"{s / 60}:{s % 60:D2}"
-            : $"{s}s";
+        var elapsed = (DateTime.Now - _processStart).TotalSeconds;
+        ProgressElapsed.Text = ProcessingEstimate.Short(elapsed);
+        ProgressEta.Text = _estimate.Remaining(elapsed, _lastFraction) is not { } left ? ""
+            : left > 2 ? $"~{ProcessingEstimate.Short(left)} left" : "finishing…";
+        ShowDetailProgress();
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e)
     {
         _processingCts?.Cancel();
-        CancelButton.IsEnabled = false;
+        CancelButton.IsEnabled = DetailCancelButton.IsEnabled = false;
         StatusText.Text = "Cancelling…";
     }
 
@@ -778,8 +618,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // pipeline. The original file is only read.
     private async void ImportAudio()
     {
-        if (_recording || _processing) return;
-        if (string.IsNullOrWhiteSpace(VaultBox.Text))
+        if (IsBusy) return;
+        if (!HasNotesFolder)
         {
             StatusText.Text = "Choose a notes folder first (Settings → Notes folder).";
             return;
@@ -789,36 +629,62 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var source = pick.FileName;
         if (ShowImportForm(source) is not { } form) return;
 
-        var plan = AudioImport.Plan(VaultBox.Text, form.Title, form.Date);
-        _processing = true;
-        SetProcessingUI(true);
+        if (IsBusy) return;   // a recording can start from the tray while the form is open
+        var store = new MeetingStore(MeetingsDir);
+        var plan = AudioImport.Plan(MeetingsDir, form.Title, form.Date);
+        BeginWork(plan.AudioBase);
         StatusText.Text = $"Importing {Path.GetFileName(source)}…";
         int duration;
         try
         {
             File.WriteAllText(plan.NotePath, AudioImport.PlaceholderNote(
                 plan, form.Date, form.People, Path.GetFileName(source), AppVersion));
-            RefreshMeetings();
-            SelectMeetingByTitle(plan.Title);
+            RefreshMeetings(plan.AudioBase);
             StatusText.Text = "Converting audio…";
             duration = await Task.Run(() => AudioImporter.ConvertToWhisperWav(source, plan.SystemTrack));
         }
         catch (Exception ex)
         {
             DiagnosticLog.Exception("import: convert", ex);
-            try { if (File.Exists(plan.NotePath)) File.Delete(plan.NotePath); } catch { }
+            try
+            {
+                var note = store.NotePath(store.CurrentTitle(plan.AudioBase, plan.Title));
+                if (File.Exists(note)) File.Delete(note);
+            }
+            catch { }
             StatusText.Text = $"Couldn't read {Path.GetFileName(source)} - is it an MP3, M4A, WAV, AAC or FLAC audio file?";
-            RefreshMeetings();
+            EndWork();
             return;
         }
-        finally
-        {
-            _processing = false;
-            SetProcessingUI(false);
-        }
 
+        if (_quitting)
+        {
+            KeepRecording(store, plan.Title, form.Date, plan.AudioBase, duration, NoteFormat.StoppedPlaceholder);
+            EndWork();
+            return;
+        }
         DiagnosticLog.Write($"import: \"{Path.GetFileName(source)}\" → \"{plan.Title}\", {duration}s");
-        await RunPipelineAsync(plan.SystemTrack, plan.MicTrack, plan.Title, form.Date, plan.AudioBase, duration);
+        await RunPipelineAsync(store, plan.SystemTrack, plan.MicTrack, plan.Title, form.Date, plan.AudioBase,
+            duration, applyRetention: true);
+    }
+
+    /// <summary>Mark the app busy with a step that isn't the pipeline (convert, compress, trim).</summary>
+    private void BeginWork(string audioBase)
+    {
+        _processing = true;
+        _activeAudio = audioBase;
+        _lastFraction = 0;
+        ResetProgress();
+        UpdateUiState();
+        FillList();
+    }
+
+    private void EndWork()
+    {
+        _processing = false;
+        _activeAudio = "";
+        RefreshMeetings();
+        UpdateUiState();
     }
 
     private sealed record ImportForm(string Title, DateTime Date, List<string> People);
@@ -905,14 +771,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private async void OnRegenerate(object sender, RoutedEventArgs e)
     {
-        if (_processing) { StatusText.Text = "Already processing."; return; }
+        if (IsBusy) { StatusText.Text = "Finish the current recording or processing first."; return; }
         if (SelectedMeeting() is not { } m) return;
 
-        var content = File.Exists(m.Path) ? File.ReadAllText(m.Path) : "";
-        var audioBase = NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{m.Title}";
+        var audioBase = m.AudioBase;
         var dir = Path.GetDirectoryName(m.Path)!;
 
-        var (systemPath, micPath) = FindAudioTracks(dir, audioBase);
+        var (systemPath, micPath) = AudioRetention.FindTracks(dir, audioBase);
         if (systemPath is null && micPath is null)
         {
             StatusText.Text = "No audio tracks found - cannot re-generate.";
@@ -920,37 +785,36 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
 
         StatusText.Text = $"Re-generating {m.Title}…";
-        await RunPipelineAsync(systemPath ?? "", micPath ?? "", m.Title, m.Date, audioBase, m.DurationSeconds);
+        await RunPipelineAsync(new MeetingStore(dir), systemPath ?? "", micPath ?? "", m.Title, m.Date, audioBase,
+            m.DurationSeconds, applyRetention: false);
     }
-
-    // ---- trim recording ----
 
     // ---- compress ----
 
     // Shrink an existing meeting's tracks without re-transcribing.
     private async void OnCompressAudio(object sender, RoutedEventArgs e)
     {
-        if (_processing) { StatusText.Text = "Already processing."; return; }
+        if (IsBusy) { StatusText.Text = "Finish the current recording or processing first."; return; }
         if (SelectedMeeting() is not { } m || !File.Exists(m.Path)) return;
 
-        var audioBase = NoteFormat.FrontmatterValue("audio", File.ReadAllText(m.Path)) ?? $"recordings/{m.Title}";
-        var (system, mic) = FindAudioTracks(Path.GetDirectoryName(m.Path)!, audioBase);
+        var audioBase = m.AudioBase;
+        var (system, mic) = AudioRetention.FindTracks(Path.GetDirectoryName(m.Path)!, audioBase);
         if (!new[] { system, mic }.Any(t => t is not null && AudioRetention.IsWav(t)))
         {
             StatusText.Text = "Nothing to compress - no uncompressed audio.";
             return;
         }
 
-        _processing = true;
-        SetProcessingUI(true);
-        _player?.Unload();   // it holds the files open
+        UnloadPlayer();   // it holds the files open
+        BeginWork(audioBase);
+        var store = new MeetingStore(Path.GetDirectoryName(m.Path)!);
         StatusText.Text = "Compressing audio…";
         try
         {
             var ext = await Task.Run(() =>
             {
                 var kept = AudioCompressor.ApplyRetention(system ?? "", mic ?? "", "compressed");
-                AudioRetention.RewriteNote(m.Path, audioBase, kept);
+                AudioRetention.RewriteNote(store.NotePath(store.CurrentTitle(audioBase, m.Title)), audioBase, kept);
                 return kept;
             });
             StatusText.Text = ext == "m4a" ? "Audio compressed." : "Couldn't compress the audio - the original was kept.";
@@ -960,23 +824,19 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             DiagnosticLog.Exception("compress", ex);
             StatusText.Text = "Couldn't compress the audio: " + ex.Message;
         }
-        finally
-        {
-            _processing = false;
-            SetProcessingUI(false);
-            ReloadSelectedMeeting();
-        }
+        finally { EndWork(); }
     }
+
+    // ---- trim recording ----
 
     private async void OnTrimRecording(object sender, RoutedEventArgs e)
     {
-        if (_processing) { StatusText.Text = "Already processing."; return; }
+        if (IsBusy) { StatusText.Text = "Finish the current recording or processing first."; return; }
         if (SelectedMeeting() is not { } m) return;
 
-        var content = File.Exists(m.Path) ? File.ReadAllText(m.Path) : "";
-        var audioBase = NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{m.Title}";
+        var audioBase = m.AudioBase;
         var dir = Path.GetDirectoryName(m.Path)!;
-        var (systemPath, micPath) = FindAudioTracks(dir, audioBase);
+        var (systemPath, micPath) = AudioRetention.FindTracks(dir, audioBase);
 
         if (systemPath is null && micPath is null)
         {
@@ -1002,9 +862,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var startSeconds = win.StartSeconds;
         var endSeconds = win.EndSeconds;
         var keepSeconds = (int)Math.Round(endSeconds - startSeconds);
-        if (keepSeconds <= 0) return;
+        if (keepSeconds <= 0 || IsBusy) return;   // a recording can start from the tray meanwhile
 
-        _player?.Unload();   // it holds the files open
+        UnloadPlayer();   // it holds the files open
+        BeginWork(audioBase);
         StatusText.Text = $"Trimming to {FormatTime(keepSeconds)}…";
         var ok = true;
         await Task.Run(() =>
@@ -1013,532 +874,15 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (micPath is not null && !CompressedTrimmer.Trim(micPath, startSeconds, endSeconds)) ok = false;
         });
 
-        if (!ok) { ReloadSelectedMeeting(); StatusText.Text = "Trim failed - the recording couldn't be read or replaced."; return; }
+        var store = new MeetingStore(dir);
+        var notePath = store.NotePath(store.CurrentTitle(audioBase, m.Title));
+        if (ok) AudioTrimmer.UpdateFrontmatterDuration(notePath, keepSeconds);
+        if (!ok || _quitting) EndWork();
+        if (_quitting) return;
+        if (!ok) { StatusText.Text = "Trim failed - the recording couldn't be read or replaced."; return; }
 
-        AudioTrimmer.UpdateFrontmatterDuration(m.Path, keepSeconds);
         StatusText.Text = "Trimmed. Re-generating transcript…";
-
-        var reloadedContent = File.Exists(m.Path) ? File.ReadAllText(m.Path) : "";
-        var reAudioBase = NoteFormat.FrontmatterValue("audio", reloadedContent) ?? audioBase;
-        await RunPipelineAsync(systemPath ?? "", micPath ?? "", m.Title, m.Date, reAudioBase, keepSeconds);
-    }
-
-    /// <summary>Find audio tracks (system + mic) for a meeting, trying WAV then M4A.</summary>
-    private static (string? system, string? mic) FindAudioTracks(string dir, string audioBase) =>
-        AudioRetention.FindTracks(dir, audioBase);
-
-    // ---- rename ----
-
-    private void OnRename(object sender, RoutedEventArgs e)
-    {
-        if (SelectedMeeting() is not { } m) return;
-        var newName = ShowInputDialog("Rename meeting", "New name:", m.Title);
-        if (newName is null || newName.Trim() == m.Title) return;
-
-        var store = new MeetingStore(VaultBox.Text);
-        var newPath = store.Rename(m, newName.Trim());
-        if (newPath is null) { StatusText.Text = "Rename failed (name conflict or invalid)."; return; }
-        StatusText.Text = $"Renamed to {Path.GetFileNameWithoutExtension(newPath)}.";
-        RefreshMeetings();
-    }
-
-    private static string? ShowInputDialog(string title, string prompt, string defaultValue)
-    {
-        var dlg = new Window
-        {
-            Title = title, Width = 400, Height = 180,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ResizeMode = ResizeMode.NoResize,
-        };
-        var stack = new StackPanel { Margin = new Thickness(16) };
-        stack.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
-        var textBox = new TextBox { Text = defaultValue };
-        textBox.SelectAll();
-        stack.Children.Add(textBox);
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-            Margin = new Thickness(0, 12, 0, 0),
-        };
-        var ok = new Button { Content = "OK", Width = 80, IsDefault = true };
-        var cancel = new Button { Content = "Cancel", Width = 80, Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
-        ok.Click += (_, _) => { dlg.DialogResult = true; dlg.Close(); };
-        buttons.Children.Add(ok);
-        buttons.Children.Add(cancel);
-        stack.Children.Add(buttons);
-        dlg.Content = stack;
-        textBox.Focus();
-        return dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(textBox.Text)
-            ? textBox.Text : null;
-    }
-
-    // ---- delete ----
-
-    private void OnDelete(object sender, RoutedEventArgs e)
-    {
-        if (SelectedMeeting() is not { } m) return;
-        var result = MessageBox.Show($"Delete \"{m.Title}\" and its audio tracks?",
-            "Delete meeting", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (result != MessageBoxResult.Yes) return;
-
-        _player?.Unload();
-        new MeetingStore(VaultBox.Text).Delete(m);
-        ClearDetail();
-        StatusText.Text = "Deleted.";
-        RefreshMeetings();
-    }
-
-    // ---- copy ----
-
-    private void OnCopyNote(object sender, RoutedEventArgs e)
-    {
-        var text = DetailTabs.SelectedIndex switch
-        {
-            0 => SummaryBox.Text,
-            1 => TranscriptBox.Text,
-            3 => MyNotesBox.Text,
-            _ => DetailBox.Text,
-        };
-        if (string.IsNullOrEmpty(text)) return;
-        Clipboard.SetText(text);
-        StatusText.Text = DetailTabs.SelectedIndex switch
-        {
-            0 => "Summary copied.",
-            1 => "Transcript copied.",
-            3 => "My notes copied.",
-            _ => "Markdown copied.",
-        };
-    }
-
-    // ---- search ----
-
-    private void OnSearchChanged(object sender, TextChangedEventArgs e) => ApplySearchFilter();
-
-    private void ApplySearchFilter()
-    {
-        var query = SearchBox.Text.Trim();
-        if (string.IsNullOrEmpty(query))
-        {
-            MeetingList.ItemsSource = _allMeetings;
-            return;
-        }
-        MeetingList.ItemsSource = _allMeetings
-            .Where(m => m.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (File.Exists(m.Path) && File.ReadAllText(m.Path)
-                    .Contains(query, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
-    }
-
-    // ---- meetings list ----
-
-    private SummaryEngine? BuildEngine() => (EngineBox.SelectedItem as ComboBoxItem)?.Content switch
-    {
-        "Ollama" => new SummaryEngine.Ollama(OllamaUrlBox.Text, OllamaModelBox.Text),
-        "Claude" => new SummaryEngine.Claude(ClaudeKeyBox.Password, ClaudeModelBox.Text),
-        _ => null,
-    };
-
-    private void RefreshMeetings()
-    {
-        if (string.IsNullOrWhiteSpace(VaultBox.Text)) return;
-        _allMeetings = new MeetingStore(VaultBox.Text).List();
-        ApplySearchFilter();
-    }
-
-    private void SelectMeetingByTitle(string title)
-    {
-        var list = MeetingList.ItemsSource as IEnumerable<Meeting>;
-        var match = list?.FirstOrDefault(m => m.Title == title);
-        if (match is not null) MeetingList.SelectedItem = match;
-    }
-
-    private Meeting? SelectedMeeting() => MeetingList.SelectedItem as Meeting;
-
-    private void OnMeetingSelected(object sender, SelectionChangedEventArgs e)
-    {
-        if (MeetingList.SelectedItem is Meeting m && File.Exists(m.Path))
-        {
-            _currentNoteContent = File.ReadAllText(m.Path);
-            DetailContent.Visibility = Visibility.Visible;
-            DetailEmpty.Visibility = Visibility.Collapsed;
-            DetailTitle.Text = m.Title;
-            DetailBox.Text = _currentNoteContent;
-            SummaryBox.Text = NoteFormat.ExtractSummary(_currentNoteContent);
-            TranscriptBox.Text = NoteFormat.ExtractTranscript(_currentNoteContent);
-            MyNotesBox.Text = NoteFormat.ExistingPersonalNotes(_currentNoteContent);
-            PeopleBox.Text = string.Join(", ", NoteFormat.People(_currentNoteContent));
-
-            // Duration
-            DurationLabel.Text = m.DurationSeconds > 0 ? $"Duration: {FormatTime(m.DurationSeconds)}" : "";
-
-            // Outdated version banner
-            if (!string.IsNullOrEmpty(m.AppVersion) && m.AppVersion != AppVersion
-                && UpdateChecker.IsNewer(AppVersion, m.AppVersion))
-            {
-                OutdatedText.Text = $"Generated with v{m.AppVersion}. Current app (v{AppVersion}) " +
-                    "has improved summary quality. Re-generate to refresh.";
-                OutdatedBanner.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                OutdatedBanner.Visibility = Visibility.Collapsed;
-            }
-
-            LoadAudioPlayer(m);
-        }
-        else
-        {
-            ClearDetail();
-        }
-    }
-
-    private void ClearDetail()
-    {
-        _currentNoteContent = "";
-        DetailBox.Text = "";
-        SummaryBox.Text = "";
-        TranscriptBox.Text = "";
-        MyNotesBox.Text = "";
-        PeopleBox.Text = "";
-        DurationLabel.Text = "";
-        DetailTitle.Text = "";
-        DetailContent.Visibility = Visibility.Collapsed;
-        DetailEmpty.Visibility = Visibility.Visible;
-        OutdatedBanner.Visibility = Visibility.Collapsed;
-        _player?.Unload();
-        PlayerPanel.Visibility = Visibility.Collapsed;
-    }
-
-    private void OnDetailTabChanged(object sender, SelectionChangedEventArgs e) { }
-
-    private void OnOpenSettings(object sender, RoutedEventArgs e)
-    {
-        _settingsSavedTimer?.Stop();
-        _settingsSavedTimer = null;
-        SettingsSavedBar.IsOpen = false;
-        SettingsOverlay.Visibility = Visibility.Visible;
-    }
-
-    private void OnCloseSettings(object sender, RoutedEventArgs e) =>
-        SettingsOverlay.Visibility = Visibility.Collapsed;
-
-    // ---- audio player ----
-
-    private void LoadAudioPlayer(Meeting m)
-    {
-        _player?.Unload();
-
-        var content = _currentNoteContent;
-        var audioBase = NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{m.Title}";
-        var dir = Path.GetDirectoryName(m.Path)!;
-        var (sysPath, micPath) = FindAudioTracks(dir, audioBase);
-
-        var tracks = new List<string>();
-        if (sysPath is not null) tracks.Add(sysPath);
-        if (micPath is not null) tracks.Add(micPath);
-
-        CompressButton.Visibility = tracks.Any(AudioRetention.IsWav) ? Visibility.Visible : Visibility.Collapsed;
-
-        if (tracks.Count == 0)
-        {
-            PlayerPanel.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _player = new AudioPlayer();
-        _player.PositionChanged += () => Dispatcher.Invoke(() =>
-        {
-            if (!_sliderDragging && _player.IsReady)
-            {
-                PlayerSlider.Maximum = _player.Duration;
-                PlayerSlider.Value = _player.CurrentTime;
-                PlayerTime.Text = FormatTime(_player.CurrentTime);
-            }
-        });
-        _player.PlaybackStopped += () => Dispatcher.Invoke(() =>
-            PlayerPlayPause.Content = "▶");
-
-        _player.Load(tracks.ToArray());
-        if (_player.IsReady)
-        {
-            PlayerPanel.Visibility = Visibility.Visible;
-            PlayerSlider.Maximum = _player.Duration;
-            PlayerDuration.Text = FormatTime(_player.Duration);
-            PlayerTime.Text = FormatTime(0);
-            PlayerPlayPause.Content = "▶";
-        }
-        else
-        {
-            PlayerPanel.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    private void OnPlayerPlayPause(object sender, RoutedEventArgs e)
-    {
-        if (_player is null || !_player.IsReady) return;
-        _player.TogglePlay();
-        PlayerPlayPause.Content = _player.IsPlaying ? "⏸" : "▶";
-    }
-
-    private void OnPlayerRestart(object sender, RoutedEventArgs e) => _player?.Seek(0);
-    private void OnPlayerBack(object sender, RoutedEventArgs e) => _player?.Skip(-15);
-    private void OnPlayerForward(object sender, RoutedEventArgs e) => _player?.Skip(15);
-
-    private void OnPlayerSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_player is null || !_player.IsReady) return;
-        if (Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed)
-        {
-            _sliderDragging = true;
-            _player.Seek(PlayerSlider.Value);
-            PlayerTime.Text = FormatTime(PlayerSlider.Value);
-        }
-        else if (_sliderDragging)
-        {
-            _sliderDragging = false;
-        }
-    }
-
-    private void OnSpeedChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_player is null || SpeedPicker.SelectedIndex < 0) return;
-        _player.SetSpeed(AudioPlayer.Speeds[SpeedPicker.SelectedIndex]);
-    }
-
-    // ---- links ----
-
-    private void OnOpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
-    {
-        System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-        e.Handled = true;
-    }
-
-    // ---- theme ----
-
-    private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
-        => ApplyTheme(ThemeBox.SelectedIndex);
-
-    private static void ApplyTheme(int index)
-    {
-        var theme = index switch
-        {
-            1 => ApplicationTheme.Light,
-            2 => ApplicationTheme.Dark,
-            _ => GetSystemTheme(),
-        };
-        ApplicationThemeManager.Apply(theme);
-    }
-
-    private static ApplicationTheme GetSystemTheme()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            var val = key?.GetValue("AppsUseLightTheme");
-            if (val is int i) return i == 0 ? ApplicationTheme.Dark : ApplicationTheme.Light;
-        }
-        catch { }
-        return ApplicationTheme.Dark;
-    }
-
-    // ---- settings persistence ----
-
-    private sealed record Settings(
-        string Vault = "", string Model = "", string Whisper = "", string Language = "auto",
-        int Engine = 0, string OllamaUrl = "http://localhost:11434", string OllamaModel = "qwen2.5:7b",
-        string ClaudeModel = "claude-opus-4-8", string MicDeviceId = "", int Theme = 0,
-        int AudioRetention = 0, bool AutoStop = true, int AutoStopMinutes = 5,
-        bool DetectMeetings = true, string CustomPrompt = "", bool DiagnosticLog = false,
-        string VocabularyHint = "", Dictionary<string, string>? ModelByLanguage = null,
-        Dictionary<string, string>? PromptOverrides = null);
-
-    private void OnSaveSettings(object sender, RoutedEventArgs e)
-    {
-        StashPrompt();
-        var s = new Settings(
-            VaultBox.Text, ModelBox.Text, WhisperBox.Text, LanguageBox.Text,
-            EngineBox.SelectedIndex, OllamaUrlBox.Text, OllamaModelBox.Text, ClaudeModelBox.Text,
-            (MicPicker.SelectedValue as string) ?? "", ThemeBox.SelectedIndex,
-            AudioRetentionBox.SelectedIndex, AutoStopCheck.IsChecked == true,
-            int.TryParse(AutoStopMinutesBox.Text, out var m) ? m : 5,
-            DetectMeetingsCheck.IsChecked == true, "",
-            DiagnosticLogCheck.IsChecked == true, VocabularyBox.Text, LanguageModels(), _promptOverrides);
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(s));
-        StatusText.Text = "Settings saved.";
-        ShowSettingsSaved();
-        RefreshMeetings();
-    }
-
-    // Green in-pane confirmation that auto-fades after a few seconds, so a save is
-    // visible without hunting for the small status line by the level meters.
-    private void ShowSettingsSaved()
-    {
-        SettingsSavedBar.IsOpen = true;
-        _settingsSavedTimer?.Stop();
-        _settingsSavedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        _settingsSavedTimer.Tick += (_, _) =>
-        {
-            _settingsSavedTimer?.Stop();
-            _settingsSavedTimer = null;
-            SettingsSavedBar.IsOpen = false;
-        };
-        _settingsSavedTimer.Start();
-    }
-
-    private void LoadSettings()
-    {
-        if (!File.Exists(SettingsPath)) return;
-        var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath));
-        if (s is null) return;
-        VaultBox.Text = s.Vault;
-        ModelBox.Text = s.Model;
-        WhisperBox.Text = s.Whisper;
-        LanguageBox.Text = s.Language;
-        EngineBox.SelectedIndex = s.Engine;
-        OllamaUrlBox.Text = s.OllamaUrl;
-        OllamaModelBox.Text = s.OllamaModel;
-        ClaudeModelBox.Text = s.ClaudeModel;
-        MicPicker.SelectedValue = s.MicDeviceId;
-        if (MicPicker.SelectedValue is null) MicPicker.SelectedValue = "";
-        ThemeBox.SelectedIndex = s.Theme;
-        ApplyTheme(s.Theme);
-        AudioRetentionBox.SelectedIndex = s.AudioRetention;
-        AutoStopCheck.IsChecked = s.AutoStop;
-        AutoStopMinutesBox.Text = s.AutoStopMinutes.ToString();
-        DetectMeetingsCheck.IsChecked = s.DetectMeetings;
-        _promptOverrides = s.PromptOverrides ?? [];
-        // Before 0.11 there was one prompt for every model: it stays with the model in use.
-        if (s.PromptOverrides is null && !string.IsNullOrWhiteSpace(s.CustomPrompt))
-            _promptOverrides[ActiveSummaryModel] = s.CustomPrompt;
-        ShowPrompt();
-        ShowLanguageModels(s.ModelByLanguage ?? []);
-        VocabularyBox.Text = s.VocabularyHint ?? "";
-        DiagnosticLogCheck.IsChecked = s.DiagnosticLog;
-        ApplyDiagnosticLogSetting();
-    }
-
-    // ---- summary prompt, one per model ----
-
-    private Dictionary<string, string> _promptOverrides = [];
-    private string _promptModel = "";   // whose prompt PromptBox is showing
-
-    private string ActiveSummaryModel =>
-        (EngineBox.SelectedIndex == 2 ? ClaudeModelBox.Text : OllamaModelBox.Text).Trim();
-
-    private void OnSummaryModelChanged(object sender, RoutedEventArgs e)
-    {
-        if (!IsInitialized || ActiveSummaryModel == _promptModel) return;
-        StashPrompt();
-        ShowPrompt();
-    }
-
-    private void StashPrompt()
-    {
-        if (string.IsNullOrWhiteSpace(PromptBox.Text)) _promptOverrides.Remove(_promptModel);
-        else _promptOverrides[_promptModel] = PromptBox.Text;
-    }
-
-    private void ShowPrompt()
-    {
-        _promptModel = ActiveSummaryModel;
-        PromptBox.Text = _promptOverrides.GetValueOrDefault(_promptModel, "");
-        PromptLabel.Text = _promptModel.Length == 0 ? "Summary prompt" : $"Summary prompt for {_promptModel}";
-    }
-
-    // ---- whisper model per language ----
-
-    private sealed record ModelChoice(string Name, string Path);
-
-    private void OnAddLanguageModel(object sender, RoutedEventArgs e)
-    {
-        var used = LanguageModels();
-        var next = MeetingLanguages.All.Select(l => l.Code).OrderBy(c => c == "uk" ? 0 : 1)
-            .FirstOrDefault(c => !used.ContainsKey(c));
-        if (next is not null) AddLanguageModelRow(next, ModelBox.Text);
-    }
-
-    private void ShowLanguageModels(Dictionary<string, string> models)
-    {
-        LanguageModelsPanel.Children.Clear();
-        foreach (var (code, path) in models) AddLanguageModelRow(code, path);
-    }
-
-    private void AddLanguageModelRow(string code, string modelPath)
-    {
-        var models = ModelDownloader.Available.Where(ModelDownloader.IsInstalled)
-            .Select(m => new ModelChoice(m, ModelDownloader.ModelPath(m))).ToList();
-        if (modelPath.Length > 0 && models.All(m => m.Path != modelPath))
-            models.Insert(0, new ModelChoice(
-                ModelDownloader.DisplayName(modelPath) + (File.Exists(modelPath) ? "" : " (missing)"), modelPath));
-
-        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-        var language = new ComboBox
-        {
-            ItemsSource = MeetingLanguages.All.Select(l => l.Name).ToList(),
-            SelectedItem = MeetingLanguages.Name(code), Width = 130,
-        };
-        var remove = new Button { Content = "✕", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Remove" };
-        remove.Click += (_, _) => LanguageModelsPanel.Children.Remove(row);
-        var model = new ComboBox
-        {
-            ItemsSource = models, DisplayMemberPath = nameof(ModelChoice.Name),
-            SelectedValuePath = nameof(ModelChoice.Path), SelectedValue = modelPath,
-            Margin = new Thickness(6, 0, 0, 0),
-        };
-        DockPanel.SetDock(language, Dock.Left);
-        DockPanel.SetDock(remove, Dock.Right);
-        row.Children.Add(language);
-        row.Children.Add(remove);
-        row.Children.Add(model);
-        LanguageModelsPanel.Children.Add(row);
-    }
-
-    /// <summary>What the rows say now: language code → model path.</summary>
-    private Dictionary<string, string> LanguageModels()
-    {
-        var result = new Dictionary<string, string>();
-        foreach (var row in LanguageModelsPanel.Children.OfType<DockPanel>())
-        {
-            var boxes = row.Children.OfType<ComboBox>().ToList();
-            if (boxes[0].SelectedItem is string name && boxes[1].SelectedValue is string path && path.Length > 0)
-                result[MeetingLanguages.Code(name)] = path;
-        }
-        return result;
-    }
-
-    // ---- diagnostic log ----
-
-    private void ApplyDiagnosticLogSetting()
-    {
-        var on = DiagnosticLogCheck.IsChecked == true;
-        var wasOn = DiagnosticLog.Enabled;
-        DiagnosticLog.Enabled = on;
-        // Every switch-on starts a self-describing block, so a log the user sends
-        // over says which build and which Windows produced it.
-        if (on && !wasOn) DiagnosticLog.WriteSessionHeader(AppVersion);
-    }
-
-    private void OnDiagnosticLogToggled(object sender, RoutedEventArgs e)
-        => ApplyDiagnosticLogSetting();
-
-    private void OnOpenLogFolder(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Directory.CreateDirectory(DiagnosticLog.Folder);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                DiagnosticLog.Folder) { UseShellExecute = true });
-        }
-        catch (Exception ex) { StatusText.Text = "Couldn't open the log folder: " + ex.Message; }
-    }
-
-    private void OnClearLog(object sender, RoutedEventArgs e)
-    {
-        DiagnosticLog.Clear();
-        StatusText.Text = "Diagnostic log cleared.";
+        await RunPipelineAsync(store, systemPath ?? "", micPath ?? "", m.Title, m.Date, audioBase, keepSeconds,
+            applyRetention: false);
     }
 }

@@ -22,7 +22,8 @@ public sealed class WhisperTranscriber(
     /// </summary>
     public async Task<List<TranscriptSegment>> TranscribeAsync(
         string wavPath, string modelPath, string speaker,
-        string language = "auto", CancellationToken ct = default, string prompt = "")
+        string language = "auto", CancellationToken ct = default, string prompt = "",
+        IProgress<double>? progress = null)
     {
         if (!File.Exists(modelPath))
             throw new InvalidOperationException($"whisper model not found: {modelPath}");
@@ -33,7 +34,7 @@ public sealed class WhisperTranscriber(
         Directory.CreateDirectory(work);
         try
         {
-            return await TranscribeInAsync(work, wavPath, modelPath, speaker, language, ct, prompt);
+            return await TranscribeInAsync(work, wavPath, modelPath, speaker, language, ct, prompt, progress);
         }
         finally
         {
@@ -43,7 +44,7 @@ public sealed class WhisperTranscriber(
 
     private async Task<List<TranscriptSegment>> TranscribeInAsync(
         string work, string wavPath, string modelPath, string speaker,
-        string language, CancellationToken ct, string prompt)
+        string language, CancellationToken ct, string prompt, IProgress<double>? progress)
     {
         if (decodeToWav is not null && !AudioRetention.IsWav(wavPath))
         {
@@ -57,7 +58,7 @@ public sealed class WhisperTranscriber(
         var args = new List<string>
         {
             "-m", modelPath, "-f", wavPath, "-l", language,
-            "-oj", "-of", outBase, "--suppress-nst",
+            "-oj", "-pp", "-of", outBase, "--suppress-nst",
             // Disable context conditioning to prevent repetition loops on long
             // recordings (port of macOS 0.37.1 fix).
             "-mc", "0",
@@ -68,7 +69,7 @@ public sealed class WhisperTranscriber(
             // Bias spelling/vocabulary across the whole recording, not just the start
             // (port of the macOS vocabulary hint).
             args.AddRange(["--prompt", hint, "--carry-initial-prompt"]);
-        var stderr = await RunAsync(whisperExePath, args, ct);
+        var stderr = await RunAsync(whisperExePath, args, progress, ct);
 
         if (!File.Exists(jsonPath))
         {
@@ -86,7 +87,8 @@ public sealed class WhisperTranscriber(
     }
 
     /// <summary>Returns what the process wrote to stderr; throws when it fails.</summary>
-    private static async Task<string> RunAsync(string exe, IReadOnlyList<string> args, CancellationToken ct)
+    private static async Task<string> RunAsync(string exe, IReadOnlyList<string> args,
+        IProgress<double>? progress, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(exe)
         {
@@ -105,7 +107,7 @@ public sealed class WhisperTranscriber(
         // OS pipe buffer (~4 KB) while nobody is reading, the process blocks on
         // write and WaitForExitAsync hangs forever.
         var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
-        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+        var stderrTask = ReadStderrAsync(proc.StandardError, progress, ct);
         try
         {
             await Task.WhenAll(stdoutTask, stderrTask);
@@ -124,5 +126,27 @@ public sealed class WhisperTranscriber(
             throw new InvalidOperationException($"whisper-cli exited {proc.ExitCode}: {tail}");
         }
         return stderrTask.Result;
+    }
+
+    // whisper-cli reports "progress = NN%" lines on stderr (with -pp).
+    private static async Task<string> ReadStderrAsync(
+        StreamReader stderr, IProgress<double>? progress, CancellationToken ct)
+    {
+        var all = new System.Text.StringBuilder();
+        while (await stderr.ReadLineAsync(ct) is { } line)
+        {
+            all.AppendLine(line);
+            if (ProgressFraction(line) is { } p) progress?.Report(p);
+        }
+        return all.ToString();
+    }
+
+    internal static double? ProgressFraction(string line)
+    {
+        const string key = "progress =";
+        var i = line.LastIndexOf(key, StringComparison.Ordinal);
+        if (i < 0) return null;
+        var digits = new string(line[(i + key.Length)..].TrimStart().TakeWhile(char.IsAsciiDigit).ToArray());
+        return int.TryParse(digits, out var n) ? Math.Clamp(n / 100.0, 0, 1) : null;
     }
 }

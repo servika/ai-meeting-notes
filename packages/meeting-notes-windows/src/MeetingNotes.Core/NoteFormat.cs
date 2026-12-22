@@ -162,6 +162,27 @@ public static class NoteFormat
         return after.Trim();
     }
 
+    /// <summary>
+    /// True when the transcript is only a stand-in the app wrote ("Recording in
+    /// progress…", "Importing…", "Transcription stopped…"), so there is nothing to lose
+    /// by replacing it.
+    /// </summary>
+    public static bool HasPlaceholderTranscript(string content)
+    {
+        var t = ExtractTranscript(content);
+        return t.Length == 0 || PlaceholderStarts.Any(p => t.StartsWith(p, StringComparison.Ordinal));
+    }
+
+    private static readonly string[] PlaceholderStarts =
+        ["_Recording in progress", "_Importing ", "_Import stopped", "_Transcription stopped", "_Processing failed"];
+
+    public const string RecordingPlaceholder = "_Recording in progress…_";
+    public const string StoppedPlaceholder =
+        "_Transcription stopped. Open this meeting and click Re-generate to process it._";
+
+    public static string FailedPlaceholder(string error) =>
+        $"_Processing failed: {error.ReplaceLineEndings(" ").Trim()} Click Re-generate to try again._";
+
     // ---- personal notes (## My notes) ----
 
     /// <summary>

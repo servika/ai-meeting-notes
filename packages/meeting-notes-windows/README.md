@@ -12,7 +12,7 @@ Status: **in development** (MVP). See [../../WINDOWS-PLAN.md](../../WINDOWS-PLAN
 |---|---|---|
 | `src/MeetingNotes.Core` | `net8.0` | any OS (incl. macOS dev box) |
 | `src/MeetingNotes.Audio` | `net8.0-windows` | Windows only (CI / your PC) |
-| `src/MeetingNotes.App` | WinUI 3 (added in Phase 5) | Windows only |
+| `src/MeetingNotes.App` | WPF, `net8.0-windows` | runs on Windows; compiles anywhere with `-p:EnableWindowsTargeting=true` |
 | `tests/MeetingNotes.Core.Tests` | `net8.0` | any OS |
 
 `Core` is pure portable logic (transcription orchestration, Ollama/Claude
@@ -36,7 +36,7 @@ Requires the .NET 8 SDK.
 
 The app needs `whisper-cli.exe` and a ggml model (`.bin`):
 
-- **Model** - click **Download** in Settings (pick `base` to start); it lands in
+- **Model** - click **Download** in Settings → Transcription (the recommended one is preselected); it lands in
   `%APPDATA%/MeetingNotes/models/`. Or Browse to an existing `.bin`.
 - **whisper-cli.exe** - bundle it once with `pwsh ./scripts/setup-whisper.ps1`
   (downloads the latest whisper.cpp Windows binary into `src/MeetingNotes.App/vendor/`,
@@ -44,7 +44,7 @@ The app needs `whisper-cli.exe` and a ggml model (`.bin`):
 
 ## Troubleshooting
 
-Settings → **Write diagnostic log** (off by default) records what the app does with
+Settings → About → **Write diagnostic log** (off by default) records what the app does with
 your capture devices and each pipeline stage - no audio, no transcript, no note
 contents. It lands in `%APPDATA%/MeetingNotes/logs/meeting-notes.log` (self-rotating,
 capped at ~4 MB); **Open log folder** and **Clear log** sit next to the checkbox.

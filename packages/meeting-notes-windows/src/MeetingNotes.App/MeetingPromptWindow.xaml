@@ -1,0 +1,30 @@
+<Window x:Class="MeetingNotes.App.MeetingPromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Meeting detected" Width="360" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False">
+    <Border Margin="12" Padding="14" CornerRadius="12" BorderThickness="1"
+            Background="{DynamicResource ApplicationBackgroundBrush}"
+            BorderBrush="{DynamicResource ControlElevationBorderBrush}">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.35" />
+        </Border.Effect>
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Left" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE720;"
+                       FontSize="26" Margin="0,2,12,0" VerticalAlignment="Top"
+                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <StackPanel>
+                <TextBlock Text="Are you in a meeting?" FontWeight="SemiBold" FontSize="14"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="Another app is using your microphone." FontSize="12" Margin="0,2,0,0"
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <ui:Button Content="Start meeting notes" Appearance="Primary" Click="OnStart" />
+                    <ui:Button Content="Not now" Margin="8,0,0,0" Click="OnNotNow" />
+                </StackPanel>
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

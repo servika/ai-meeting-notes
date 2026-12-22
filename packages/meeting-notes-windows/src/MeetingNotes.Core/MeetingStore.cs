@@ -9,7 +9,8 @@ public sealed record Meeting(
     DateTime Date,
     int DurationSeconds,
     string AppVersion,
-    int SpeakerCount);
+    int SpeakerCount,
+    string AudioBase = "");
 
 /// <summary>
 /// Reads, writes, lists, renames, and deletes meeting notes (`*.md`) in the
@@ -44,6 +45,43 @@ public sealed class MeetingStore(string meetingsFolder)
 
     /// <summary>Full path of the note named <paramref name="title"/>.</summary>
     public string NotePath(string title) => Path.Combine(meetingsFolder, Sanitize(title) + ".md");
+
+    /// <summary>
+    /// The current title of the note for a recording. Processing takes minutes and the
+    /// user can rename the note meanwhile, so callers ask again before each read or
+    /// write; using the title from before would leave two notes for one meeting.
+    /// </summary>
+    public string CurrentTitle(string audioBase, string title)
+    {
+        var path = NotePath(title);
+        var taken = File.Exists(path);
+        if (taken)
+        {
+            // No audio: line means a hand-made or very old note; the name decides.
+            var linked = NoteFormat.FrontmatterValue("audio", File.ReadAllText(path));
+            if (linked is null || linked == audioBase) return title;
+        }
+        if (FindNoteByAudio(audioBase, meetingsFolder) is { } moved)
+            return Path.GetFileNameWithoutExtension(moved);
+        // The name now belongs to another meeting: never write over it.
+        return taken ? AudioImport.UniqueName(title, n => File.Exists(NotePath(n))) : title;
+    }
+
+    /// <summary>
+    /// After a run that was stopped or failed: make sure the recording has a note it can
+    /// be re-generated from. A note that already has a real transcript is left alone.
+    /// Returns the note's path.
+    /// </summary>
+    public string KeepForRegenerate(string title, DateTime date, string audioBase, int durationSeconds,
+        string placeholder, string appVersion, string audioExt = "wav")
+    {
+        title = CurrentTitle(audioBase, title);
+        var path = NotePath(title);
+        if (File.Exists(path) && !NoteFormat.HasPlaceholderTranscript(File.ReadAllText(path))) return path;
+        var (summary, summaryModel) = ReadSummary(title);
+        return WriteNote(title, date, audioBase, durationSeconds, 0, summary, placeholder, appVersion,
+            audioExt, summaryModel);
+    }
 
     /// <summary>The <c>## My notes</c> currently on disk for a meeting ("" when none).</summary>
     public string ReadPersonalNotes(string title)
@@ -115,7 +153,8 @@ public sealed class MeetingStore(string meetingsFolder)
             var speakers = ParseInt(NoteFormat.FrontmatterValue("speakers", content));
             var date = ParseDate(NoteFormat.FrontmatterValue("date", content))
                        ?? File.GetLastWriteTime(path);
-            meetings.Add(new Meeting(path, title, date, dur, ver, speakers));
+            meetings.Add(new Meeting(path, title, date, dur, ver, speakers,
+                NoteFormat.FrontmatterValue("audio", content) ?? $"recordings/{title}"));
         }
         return meetings.OrderByDescending(m => m.Date).ToList();
     }

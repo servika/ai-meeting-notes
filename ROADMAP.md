@@ -15,13 +15,26 @@ _None open._
 
 ## Parity between the apps
 
-What one app has and the other doesn't (everything else is aligned as of
-macOS 0.45.0 / Windows 0.11.0):
+Windows 0.11.0 was called aligned with macOS 0.45.0 too early: a code comparison found
+broken and missing features, fixed in Windows 0.11.1-0.13.0. **Not confirmed yet:** those
+versions have only been compiled and unit-tested. Before calling the apps aligned, check
+on a real Windows PC:
+
+- the meeting card and banner appear when a call starts, and go away when it ends;
+- closing to the tray, quitting while recording and while processing, a second launch;
+- stop processing → Re-generate, renaming during a recording;
+- Settings survive a restart (incl. the Claude key), also after updating from 0.11.0;
+- Ollama status and downloads, Summary / Transcript tabs in light and dark themes;
+- the installer asks to quit a running app before updating.
+
+Known differences:
 
 - **Windows: recognize speakers** (experimental on macOS). Port `Diarizer`; needs the
   sherpa-onnx Windows binary plus its two ONNX models.
 - **Windows: Parakeet engine** (experimental on macOS). Needs our `parakeet-json`
   helper built for Windows in CI.
+- **Both: re-generating with Transcribe or Summarize off** erases the transcript or
+  summary the note already has. It should keep them.
 - **Calendar check for detected meetings** (macOS only) - on hold with the rest of
   the calendar integration.
 

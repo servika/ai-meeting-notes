@@ -913,6 +913,64 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.13.0] - 2026-12-22
+
+Settings catch up with macOS.
+
+#### Added
+- **Ollama setup in Settings**: whether it's installed and running, a list of the
+  models you have, downloading new ones, and a recommendation for your PC's memory.
+- **Help choosing a speech model**: what each one is good for, a recommendation, and
+  **Best quality for Ukrainian** (downloads large-v3 and uses it for Ukrainian).
+- **The built-in summary prompt is shown and editable**, with **Reset to default**.
+- **Subfolder for meetings** inside the notes folder. New installs use `Meetings`;
+  after an update your notes stay where they are.
+- **Check for updates** and version info under Settings → About.
+
+#### Changed
+- Settings are split into General, Transcription, Summary and About, and are saved
+  when you close them.
+- **Defaults for new installs match macOS**: summaries with Ollama on, audio
+  compressed after transcription, auto-stop after 10 minutes. Existing settings are
+  kept.
+- The Summary engine "None" is gone; turn off **Summarize transcripts** instead.
+
+### [0.12.0] - 2026-12-22
+
+#### Added
+- **Formatted Summary and Transcript tabs**: sections, topics, checkboxes, links and
+  speaker labels instead of raw Markdown.
+- **The meeting list shows what's going on**: a new recording appears at once, with
+  its state, duration, and a mark on notes made by an older version.
+- **Tray icon shows recording and processing**, and its menu can stop a recording.
+- **Live transcription progress**, and a time estimate that learns how fast your PC is.
+- **First-run guidance**: what to set up before the first recording.
+
+#### Changed
+- **Closing the window keeps the app in the tray** while meeting detection is on, or
+  while something is being recorded or processed. Quit from the tray menu.
+- Starting the app again brings up the one already running.
+
+### [0.11.1] - 2026-12-22
+
+#### Added
+- **A floating "Are you in a meeting?" card** over other windows when a call starts,
+  with **Start meeting notes** and **Not now**.
+
+#### Fixed
+- **Meeting detection never worked.** An error in it was silently ignored, so neither
+  the notification nor the banner ever appeared.
+- **Stopping or failing to process a recording no longer loses the meeting.** Its note
+  stays in the list, ready to re-generate.
+- **Closing the window while recording** no longer ends the app without saving the
+  meeting; quitting asks first.
+- **Renaming a meeting while it's recorded or processed** no longer leaves two notes.
+- **Re-generating and trimming never compress or delete the audio** any more.
+- Re-generate, Trim, Compress and Delete can't interfere with a recording in progress.
+- **The Claude API key and the Transcribe / Summarize switches are remembered.** The
+  key is encrypted for your Windows account.
+- The update banner is visible without selecting a meeting.
+
 ### [0.11.0] - 2026-12-19
 
 Brings over what only the macOS app had, and fixes compressed recordings.

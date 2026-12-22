@@ -46,6 +46,15 @@
                     <StackPanel DockPanel.Dock="Bottom">
                         <Separator Margin="0,10,0,10" />
 
+                        <!-- Nothing can be recorded before there is a folder for it -->
+                        <Border x:Name="NoFolderBanner" Visibility="Collapsed"
+                                Background="#1EFF8800" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Choose a notes folder to start recording." FontSize="12" TextWrapping="Wrap" />
+                                <ui:Button Content="Choose folder…" Margin="0,6,0,0" Click="OnBrowseVault" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- Meeting detected nudge -->
                         <Border x:Name="DetectedBanner" Visibility="Collapsed"
                                 Background="#1EFF8800" CornerRadius="8" Padding="10" Margin="0,0,0,8">
@@ -53,9 +62,10 @@
                                 <TextBlock Text="🎙 Meeting detected" FontWeight="SemiBold" FontSize="12" />
                                 <TextBlock Text="Another app is using your microphone." FontSize="11"
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                <ui:Button Content="Start Recording" Margin="0,6,0,0"
-                                           Appearance="Primary" Click="OnDetectedRecordClick"
-                                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <ui:Button Content="Start Recording" Appearance="Primary" Click="OnDetectedRecordClick" />
+                                    <ui:Button Content="Not now" Margin="6,0,0,0" Click="OnDetectedNotNowClick" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -77,6 +87,7 @@
                                        Margin="0,0,8,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <ComboBox x:Name="LanguageBox" SelectedIndex="0" IsEditable="True"
+                                      LostFocus="OnLanguageChanged" DropDownClosed="OnLanguageChanged"
                                       HorizontalAlignment="Stretch">
                                 <ComboBoxItem Content="auto" />
                                 <ComboBoxItem Content="English" />
@@ -200,16 +211,45 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               Text="&#xE720;" FontSize="16" Margin="0,0,10,0"
-                                               VerticalAlignment="Center"
-                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Grid.Column="0" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                                                <Setter Property="Text" Value="&#xE720;" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding State}" Value="Recording">
+                                                        <Setter Property="Text" Value="&#xE7C8;" />
+                                                        <Setter Property="Foreground" Value="#E81123" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="Processing">
+                                                        <Setter Property="Text" Value="&#xE895;" />
+                                                        <Setter Property="Foreground" Value="#FF8C00" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock FontSize="11"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                   Text="{Binding Date, StringFormat='{}{0:MMM d, HH:mm}'}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock FontSize="11" Text="{Binding Subtitle}"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock FontSize="11" Margin="6,0,0,0" Foreground="#FF8C00">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding State}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Outdated}" Value="True">
+                                                                <Setter Property="Text" Value="outdated" />
+                                                                <Setter Property="ToolTip" Value="Generated with an older version - re-generate for a better result" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>
@@ -229,16 +269,33 @@
 
                 <!-- ===================== DETAIL ===================== -->
                 <Grid Grid.Column="1" Margin="4,4,12,12">
-                    <DockPanel x:Name="DetailContent" Visibility="Collapsed">
-                        <!-- Update banner -->
-                        <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Visibility="Collapsed"
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- Update banner -->
+                    <Border x:Name="UpdateBanner" Grid.Row="0" Visibility="Collapsed"
+                            Background="#1E3C78DC" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                        <DockPanel>
+                            <ui:Button Content="✕" DockPanel.Dock="Right" Click="OnDismissUpdate"
+                                       Background="Transparent" Padding="4" />
+                            <ui:Button x:Name="UpdateDownloadBtn" Content="Download" DockPanel.Dock="Right"
+                                       Margin="8,0,4,0" Appearance="Primary" Click="OnDownloadUpdate" />
+                            <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontSize="12" />
+                        </DockPanel>
+                    </Border>
+
+                    <DockPanel x:Name="DetailContent" Grid.Row="1" Visibility="Collapsed">
+                        <!-- This meeting is being processed -->
+                        <Border x:Name="DetailBusyPanel" DockPanel.Dock="Top" Visibility="Collapsed"
                                 Background="#1E3C78DC" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
                             <DockPanel>
-                                <ui:Button Content="✕" DockPanel.Dock="Right" Click="OnDismissUpdate"
-                                           Background="Transparent" Padding="4" />
-                                <ui:Button x:Name="UpdateDownloadBtn" Content="Download" DockPanel.Dock="Right"
-                                           Margin="8,0,4,0" Appearance="Primary" Click="OnDownloadUpdate" />
-                                <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontSize="12" />
+                                <ui:Button x:Name="DetailCancelButton" Content="Stop" DockPanel.Dock="Right"
+                                           Margin="8,0,0,0" Click="OnCancelClick" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="DetailBusyText" FontSize="12" TextWrapping="Wrap" />
+                                    <ProgressBar x:Name="DetailProgress" Height="4" Minimum="0" Maximum="100" Margin="0,4,0,0" />
+                                </StackPanel>
                             </DockPanel>
                         </Border>
 
@@ -255,13 +312,13 @@
                         <!-- Title + icon toolbar -->
                         <DockPanel DockPanel.Dock="Top" Margin="0,4,0,6">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <ui:Button ToolTip="Copy note to clipboard" Click="OnCopyNote">
+                                <ui:Button ToolTip="Copy what this tab shows" Click="OnCopyNote">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button ToolTip="Re-transcribe &amp; re-summarize" Margin="6,0,0,0" Click="OnRegenerate">
+                                <ui:Button x:Name="RegenerateButton" ToolTip="Re-transcribe &amp; re-summarize" Margin="6,0,0,0" Click="OnRegenerate">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE72C;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button ToolTip="Trim the end off a forgotten recording" Margin="6,0,0,0" Click="OnTrimRecording">
+                                <ui:Button x:Name="TrimButton" ToolTip="Trim the end off a forgotten recording" Margin="6,0,0,0" Click="OnTrimRecording">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8C6;" FontSize="16" />
                                 </ui:Button>
                                 <ui:Button x:Name="CompressButton" Visibility="Collapsed" Margin="6,0,0,0" Click="OnCompressAudio"
@@ -271,7 +328,7 @@
                                 <ui:Button ToolTip="Rename" Margin="6,0,0,0" Click="OnRename">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE8AC;" FontSize="16" />
                                 </ui:Button>
-                                <ui:Button ToolTip="Delete meeting" Margin="6,0,0,0" Click="OnDelete">
+                                <ui:Button x:Name="DeleteButton" ToolTip="Delete meeting" Margin="6,0,0,0" Click="OnDelete">
                                     <TextBlock Style="{StaticResource Glyph}" Text="&#xE74D;" FontSize="16" />
                                 </ui:Button>
                             </StackPanel>
@@ -324,22 +381,39 @@
                         </Border>
 
                         <!-- Tabbed content: Summary / Transcript / Markdown -->
-                        <TabControl x:Name="DetailTabs" SelectionChanged="OnDetailTabChanged">
+                        <TabControl x:Name="DetailTabs">
                             <TabItem Header="Summary">
                                 <ui:Card Padding="0">
-                                    <ui:TextBox x:Name="SummaryBox" IsReadOnly="True"
-                                                VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                                                FontFamily="Segoe UI" AcceptsReturn="True"
-                                                BorderThickness="0" Background="Transparent" />
+                                    <FlowDocumentScrollViewer x:Name="SummaryView" VerticalScrollBarVisibility="Auto"
+                                                              IsToolBarVisible="False" />
                                 </ui:Card>
                             </TabItem>
                             <TabItem Header="Transcript">
                                 <ui:Card Padding="0">
-                                    <ui:TextBox x:Name="TranscriptBox" IsReadOnly="True"
-                                                VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                                                FontFamily="Segoe UI" AcceptsReturn="True"
-                                                BorderThickness="0" Background="Transparent" />
+                                    <FlowDocumentScrollViewer x:Name="TranscriptView" VerticalScrollBarVisibility="Auto"
+                                                              IsToolBarVisible="False" />
                                 </ui:Card>
+                            </TabItem>
+                            <TabItem Header="My notes">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                        <ui:Button Content="Save" DockPanel.Dock="Right" Appearance="Primary"
+                                                   Click="OnSaveMyNotes" />
+                                        <TextBlock x:Name="NotesUnsaved" DockPanel.Dock="Right" Text="Not saved" FontSize="11"
+                                                   Visibility="Collapsed" VerticalAlignment="Center" Margin="8,0"
+                                                   Foreground="#FF8C00" />
+                                        <TextBlock FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   Text="Your own notes, participants, links. Never rewritten by the app; re-generate hands them to the summary as your emphasis." />
+                                    </DockPanel>
+                                    <ui:Card Padding="0">
+                                        <ui:TextBox x:Name="MyNotesBox" TextChanged="OnMyNotesChanged"
+                                                    VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                                                    FontFamily="Segoe UI" AcceptsReturn="True"
+                                                    PlaceholderText="- [12:04] ask about the budget"
+                                                    BorderThickness="0" Background="Transparent" />
+                                    </ui:Card>
+                                </DockPanel>
                             </TabItem>
                             <TabItem Header="Markdown">
                                 <ui:Card Padding="0">
@@ -349,172 +423,180 @@
                                                 BorderThickness="0" Background="Transparent" />
                                 </ui:Card>
                             </TabItem>
-                            <TabItem Header="My notes">
-                                <DockPanel>
-                                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                                        <ui:Button Content="Save" DockPanel.Dock="Right" Appearance="Primary"
-                                                   Click="OnSaveMyNotes" />
-                                        <TextBlock FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                   Text="Your own notes, participants, links. Never rewritten by the app; re-generate hands them to the summary as your emphasis." />
-                                    </DockPanel>
-                                    <ui:Card Padding="0">
-                                        <ui:TextBox x:Name="MyNotesBox"
-                                                    VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                                                    FontFamily="Segoe UI" AcceptsReturn="True"
-                                                    PlaceholderText="- [12:04] ask about the budget"
-                                                    BorderThickness="0" Background="Transparent" />
-                                    </ui:Card>
-                                </DockPanel>
-                            </TabItem>
                         </TabControl>
                     </DockPanel>
 
                     <!-- Empty state when no meeting is selected -->
-                    <StackPanel x:Name="DetailEmpty" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel x:Name="DetailEmpty" Grid.Row="1" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE720;"
                                    FontSize="46" HorizontalAlignment="Center"
                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                        <TextBlock Text="No meeting selected" FontSize="16" FontWeight="SemiBold"
+                        <TextBlock x:Name="EmptyTitle" Text="No meeting selected" FontSize="16" FontWeight="SemiBold"
                                    Margin="0,12,0,2" HorizontalAlignment="Center" />
-                        <TextBlock Text="Record a meeting, or pick one from the list."
-                                   HorizontalAlignment="Center"
+                        <TextBlock x:Name="EmptyText" Text="Record a meeting, or pick one from the list."
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <ui:Button x:Name="EmptySetupButton" Content="Open Settings" Appearance="Primary" Visibility="Collapsed"
+                                   Margin="0,12,0,0" HorizontalAlignment="Center" Click="OnOpenSettings" />
                     </StackPanel>
                 </Grid>
             </Grid>
 
             <!-- ===================== SETTINGS OVERLAY ===================== -->
             <Border x:Name="SettingsOverlay" Visibility="Collapsed" Background="#99000000">
-                <ui:Card Width="540" MaxHeight="620" Padding="0"
-                         HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:Card Width="600" Height="620" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <DockPanel Margin="18">
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                            <ui:Button DockPanel.Dock="Right" Content="✕" Appearance="Secondary"
-                                       Padding="6" Click="OnCloseSettings" />
+                            <ui:Button DockPanel.Dock="Right" Content="Done" Appearance="Primary" Click="OnCloseSettings" />
                             <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </DockPanel>
-
-                        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                            <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="11">
-                                <Hyperlink NavigateUri="https://github.com/servika/ai-meeting-notes/blob/main/THIRD-PARTY-NOTICES.md"
-                                           RequestNavigate="OnOpenLink">Credits &amp; licenses</Hyperlink>
-                            </TextBlock>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <ui:Button Content="Close" Click="OnCloseSettings" />
-                                <ui:Button Content="Save settings" Appearance="Primary" Margin="8,0,0,0"
-                                           Click="OnSaveSettings" />
-                            </StackPanel>
-                        </DockPanel>
-
-                        <ui:InfoBar x:Name="SettingsSavedBar" DockPanel.Dock="Bottom" Margin="0,12,0,0"
-                                    Severity="Success" Title="Saved" Message="Your settings have been saved."
-                                    IsClosable="True" IsOpen="False" />
-
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel Margin="0,0,10,0">
-                                <DockPanel>
-                                    <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseVault" />
-                                    <TextBlock Text="Notes folder" VerticalAlignment="Center" />
-                                </DockPanel>
-                                <ui:TextBox x:Name="VaultBox" PlaceholderText="Folder where notes are saved" Margin="0,2,0,0" />
-
-                                <TextBlock Text="Whisper model (.bin)" Margin="0,10,0,2" />
-                                <DockPanel>
-                                    <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseModel" />
-                                    <ui:TextBox x:Name="ModelBox" />
-                                </DockPanel>
-                                <DockPanel Margin="0,4,0,0">
-                                    <ui:Button x:Name="DownloadButton" Content="Download" DockPanel.Dock="Right"
-                                               Margin="6,0,0,0" Click="OnDownloadModel" />
-                                    <ComboBox x:Name="ModelPicker" />
-                                </DockPanel>
-                                <ProgressBar x:Name="DownloadProgress" Height="4" Minimum="0" Maximum="1" Margin="0,4,0,0" />
-
-                                <TextBlock Text="Model per language (optional)" Margin="0,10,0,2" />
-                                <StackPanel x:Name="LanguageModelsPanel" />
-                                <ui:Button Content="Add language" Margin="0,4,0,0" Click="OnAddLanguageModel" />
-                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Text="E.g. large-v3 for Ukrainian. Other languages use the model above." />
-
-                                <TextBlock Text="whisper-cli.exe" Margin="0,10,0,2" />
-                                <DockPanel>
-                                    <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseWhisper" />
-                                    <ui:TextBox x:Name="WhisperBox" />
-                                </DockPanel>
-
-                                <TextBlock Text="Vocabulary hint (optional)" Margin="0,10,0,2" />
-                                <ui:TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="Wrap"
-                                            Height="56" VerticalScrollBarVisibility="Auto"
+                        <TabControl>
+                            <TabItem Header="General">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="4,8,12,4">
+                                        <TextBlock Text="Notes folder" Margin="0,0,0,2" />
+                                        <DockPanel>
+                                            <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseVault" />
+                                            <ui:TextBox x:Name="VaultBox" PlaceholderText="Folder where notes are saved" />
+                                        </DockPanel>
+                                        <TextBlock Text="Subfolder for meetings" Margin="0,12,0,2" />
+                                        <ui:TextBox x:Name="SubfolderBox" PlaceholderText="None - save right in the notes folder" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Changing the folder or subfolder does not move existing notes. The list shows only the notes in the folder chosen here." />
+                                        <TextBlock Text="Microphone" Margin="0,12,0,2" />
+                                        <ComboBox x:Name="MicPicker" DisplayMemberPath="Name" SelectedValuePath="Id" />
+                                        <CheckBox x:Name="DetectMeetingsCheck" Content="Detect meetings and offer to record" IsChecked="True" Margin="0,10,0,0"
+                                            Checked="OnDetectMeetingsToggled" Unchecked="OnDetectMeetingsToggled" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="When another app starts using the microphone. Keeps the app in the tray after you close the window." />
+                                        <CheckBox x:Name="AutoStopCheck" Content="Auto-stop forgotten recordings" IsChecked="True" Margin="0,6,0,0" />
+                                        <DockPanel Margin="28,2,0,0" LastChildFill="False">
+                                            <TextBlock Text="After silence (min):" VerticalAlignment="Center" FontSize="12" />
+                                            <ui:TextBox x:Name="AutoStopMinutesBox" Text="10" Width="70" Margin="6,0,0,0" />
+                                        </DockPanel>
+                                        <TextBlock Text="Audio after transcription" Margin="0,12,0,2" />
+                                        <ComboBox x:Name="AudioRetentionBox" SelectedIndex="0">
+                                            <ComboBoxItem Content="Keep original (WAV)" />
+                                            <ComboBoxItem Content="Compress (M4A)" />
+                                            <ComboBoxItem Content="Delete audio" />
+                                        </ComboBox>
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Applies to new recordings and imports. Re-generating never changes the audio." />
+                                        <TextBlock Text="Theme" Margin="0,12,0,2" />
+                                        <ComboBox x:Name="ThemeBox" SelectedIndex="0" SelectionChanged="OnThemeChanged">
+                                            <ComboBoxItem Content="System" />
+                                            <ComboBoxItem Content="Light" />
+                                            <ComboBoxItem Content="Dark" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem Header="Transcription">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="4,8,12,4">
+                                        <CheckBox x:Name="TranscribeCheck" Content="Transcribe recordings" IsChecked="True" Checked="OnStageToggled" Unchecked="OnStageToggled" />
+                                        <TextBlock x:Name="TranscribeNote" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" Foreground="#FF8C00" />
+                                        <TextBlock Text="Speech model" Margin="0,12,0,2" />
+                                        <DockPanel>
+                                            <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseModel" />
+                                            <ComboBox x:Name="ModelBox" DisplayMemberPath="Name" SelectedValuePath="Path" SelectionChanged="OnModelChanged" />
+                                        </DockPanel>
+                                        <TextBlock Text="Download a model" Margin="0,12,0,2" />
+                                        <DockPanel>
+                                            <ui:Button x:Name="DownloadButton" Content="Download" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnDownloadModel" />
+                                            <ComboBox x:Name="ModelPicker" SelectionChanged="OnDownloadChoiceChanged" />
+                                        </DockPanel>
+                                        <TextBlock x:Name="ModelInfoText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                                        <TextBlock x:Name="ModelAdviceText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                                        <ui:Button x:Name="PresetButton" Content="Best quality for Ukrainian" Margin="0,8,0,0" Click="OnUkrainianPreset" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Downloads large-v3 (about 3 GB) and uses it for Ukrainian meetings. The most accurate, but slow on most PCs." />
+                                        <ProgressBar x:Name="DownloadProgress" Height="4" Minimum="0" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed" />
+                                        <TextBlock x:Name="DownloadText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                                        <TextBlock Text="Model per language (optional)" Margin="0,12,0,2" />
+                                        <StackPanel x:Name="LanguageModelsPanel" />
+                                        <ui:Button Content="Add language" Margin="0,4,0,0" Click="OnAddLanguageModel" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Other languages use the speech model above." />
+                                        <TextBlock Text="Vocabulary hint (optional)" Margin="0,12,0,2" />
+                                        <ui:TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56" VerticalScrollBarVisibility="Auto"
                                             PlaceholderText="Names, products, jargon - e.g. Kubernetes, Sergii, OKR" />
-                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Text="Biases whisper's spelling, and is given to the summary model as the correct spellings." />
-
-                                <TextBlock Text="Microphone" Margin="0,10,0,2" />
-                                <ComboBox x:Name="MicPicker" DisplayMemberPath="Name" SelectedValuePath="Id" HorizontalAlignment="Stretch" />
-
-                                <CheckBox x:Name="TranscribeCheck" Content="Transcribe" IsChecked="True" Margin="0,10,0,0" />
-                                <CheckBox x:Name="SummarizeCheck" Content="Summarize" IsChecked="True" />
-
-                                <TextBlock Text="Summary engine" Margin="0,10,0,2" />
-                                <ComboBox x:Name="EngineBox" SelectedIndex="0" HorizontalAlignment="Stretch"
-                                          SelectionChanged="OnSummaryModelChanged">
-                                    <ComboBoxItem Content="None" />
-                                    <ComboBoxItem Content="Ollama" />
-                                    <ComboBoxItem Content="Claude" />
-                                </ComboBox>
-                                <TextBlock Text="Ollama URL / model" Margin="0,10,0,2" />
-                                <ui:TextBox x:Name="OllamaUrlBox" Text="http://localhost:11434" />
-                                <ui:TextBox x:Name="OllamaModelBox" Text="qwen2.5:7b" Margin="0,4,0,0"
-                                            LostFocus="OnSummaryModelChanged" />
-                                <TextBlock Text="Claude API key / model" Margin="0,10,0,2" />
-                                <PasswordBox x:Name="ClaudeKeyBox" />
-                                <ui:TextBox x:Name="ClaudeModelBox" Text="claude-opus-4-8" Margin="0,4,0,0"
-                                            LostFocus="OnSummaryModelChanged" />
-
-                                <TextBlock Text="Audio after transcription" Margin="0,10,0,2" />
-                                <ComboBox x:Name="AudioRetentionBox" SelectedIndex="0" HorizontalAlignment="Stretch">
-                                    <ComboBoxItem Content="Keep original (WAV)" />
-                                    <ComboBoxItem Content="Compress (M4A)" />
-                                    <ComboBoxItem Content="Delete audio" />
-                                </ComboBox>
-
-                                <CheckBox x:Name="AutoStopCheck" Content="Auto-stop forgotten recordings" IsChecked="True" Margin="0,10,0,0" />
-                                <DockPanel Margin="20,2,0,0">
-                                    <TextBlock Text="After silence (min):" VerticalAlignment="Center" FontSize="12" />
-                                    <ui:TextBox x:Name="AutoStopMinutesBox" Text="5" Width="50" Margin="6,0,0,0" />
-                                </DockPanel>
-                                <CheckBox x:Name="DetectMeetingsCheck" Content="Detect meetings (mic usage)" IsChecked="True" Margin="0,6,0,0" />
-
-                                <CheckBox x:Name="DiagnosticLogCheck" Content="Write diagnostic log" IsChecked="False"
-                                          Margin="0,10,0,0" Checked="OnDiagnosticLogToggled" Unchecked="OnDiagnosticLogToggled" />
-                                <TextBlock Margin="20,2,0,0" FontSize="11" TextWrapping="Wrap"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Text="Off by default. Records what the app does with your devices and the pipeline (no audio, no transcript) so a problem can be diagnosed." />
-                                <StackPanel Orientation="Horizontal" Margin="20,6,0,0">
-                                    <ui:Button Content="Open log folder" Click="OnOpenLogFolder" />
-                                    <ui:Button Content="Clear log" Margin="6,0,0,0" Click="OnClearLog" />
-                                </StackPanel>
-
-                                <TextBlock x:Name="PromptLabel" Text="Summary prompt" Margin="0,10,0,2" />
-                                <ui:TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap"
-                                            Height="80" VerticalScrollBarVisibility="Auto"
-                                            PlaceholderText="Leave empty to use the built-in prompt for this model" />
-                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Text="Kept separately for each summary model." />
-
-                                <TextBlock Text="Theme" Margin="0,10,0,2" />
-                                <ComboBox x:Name="ThemeBox" SelectedIndex="0" HorizontalAlignment="Stretch"
-                                          SelectionChanged="OnThemeChanged">
-                                    <ComboBoxItem Content="System" />
-                                    <ComboBoxItem Content="Light" />
-                                    <ComboBoxItem Content="Dark" />
-                                </ComboBox>
-                            </StackPanel>
-                        </ScrollViewer>
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Biases whisper's spelling, and is given to the summary model as the correct spellings." />
+                                        <TextBlock Text="whisper-cli.exe" Margin="0,12,0,2" />
+                                        <DockPanel>
+                                            <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseWhisper" />
+                                            <ui:TextBox x:Name="WhisperBox" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem Header="Summary">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="4,8,12,4">
+                                        <CheckBox x:Name="SummarizeCheck" Content="Summarize transcripts" IsChecked="True" Checked="OnStageToggled" Unchecked="OnStageToggled" />
+                                        <TextBlock x:Name="SummarizeNote" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" Foreground="#FF8C00" />
+                                        <TextBlock Text="Engine" Margin="0,12,0,2" />
+                                        <ComboBox x:Name="EngineBox" SelectedIndex="0" SelectionChanged="OnEngineChanged">
+                                            <ComboBoxItem Content="Ollama (free, on this PC)" />
+                                            <ComboBoxItem Content="Claude (cloud, needs an API key)" />
+                                        </ComboBox>
+                                        <StackPanel x:Name="OllamaPanel">
+                                            <TextBlock x:Name="OllamaStatusText" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                <ui:Button Content="Refresh" Click="OnRefreshOllama" />
+                                                <ui:Button x:Name="StartOllamaButton" Content="Start Ollama" Margin="6,0,0,0" Visibility="Collapsed" Click="OnStartOllama" />
+                                                <ui:Button x:Name="GetOllamaButton" Content="Get Ollama" Margin="6,0,0,0" Visibility="Collapsed" Click="OnGetOllama" />
+                                            </StackPanel>
+                                            <TextBlock Text="Model" Margin="0,12,0,2" />
+                                            <ComboBox x:Name="OllamaModelBox" IsEditable="True" LostFocus="OnSummaryModelChanged" DropDownClosed="OnSummaryModelChanged" />
+                                            <TextBlock Text="Download a model" Margin="0,12,0,2" />
+                                            <DockPanel x:Name="PullPanel" IsEnabled="False">
+                                                <ui:Button Content="Download" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnPullModel" />
+                                                <ComboBox x:Name="PullPicker" IsEditable="True" />
+                                            </DockPanel>
+                                            <ProgressBar x:Name="PullProgress" Height="4" Minimum="0" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed" />
+                                            <TextBlock x:Name="PullText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                                            <TextBlock x:Name="PullAdviceText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                                            <TextBlock Text="Ollama URL" Margin="0,12,0,2" />
+                                            <ui:TextBox x:Name="OllamaUrlBox" Text="http://localhost:11434" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="ClaudePanel" Visibility="Collapsed">
+                                            <TextBlock Text="API key" Margin="0,12,0,2" />
+                                            <PasswordBox x:Name="ClaudeKeyBox" PasswordChanged="OnClaudeKeyChanged" />
+                                            <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Stored encrypted for your Windows account." />
+                                            <TextBlock Text="Model" Margin="0,12,0,2" />
+                                            <ui:TextBox x:Name="ClaudeModelBox" Text="claude-opus-4-8" LostFocus="OnSummaryModelChanged" />
+                                        </StackPanel>
+                                        <DockPanel Margin="0,14,0,2">
+                                            <ui:Button Content="Reset to default" DockPanel.Dock="Right" Click="OnResetPrompt" />
+                                            <TextBlock x:Name="PromptLabel" Text="Summary prompt" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <ui:TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Kept separately for each summary model. An unedited prompt keeps improving with updates." />
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem Header="About">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="4,8,12,4">
+                                        <TextBlock Text="AI Meeting Notes" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="AboutVersionText" Margin="0,2,0,0" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                            <ui:Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="OnCheckForUpdates" />
+                                            <ui:Button x:Name="AboutDownloadButton" Content="Download" Appearance="Primary" Margin="6,0,0,0" Visibility="Collapsed" Click="OnDownloadUpdate" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="AboutUpdateText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
+                                        <TextBlock Margin="0,12,0,0" FontSize="12">
+                                            <Hyperlink NavigateUri="https://github.com/servika/ai-meeting-notes" RequestNavigate="OnOpenLink">Project page</Hyperlink>
+                                            <Run Text="  ·  " />
+                                            <Hyperlink NavigateUri="https://github.com/servika/ai-meeting-notes/blob/main/THIRD-PARTY-NOTICES.md" RequestNavigate="OnOpenLink">Credits &amp; licenses</Hyperlink>
+                                        </TextBlock>
+                                        <CheckBox x:Name="DiagnosticLogCheck" Content="Write diagnostic log" IsChecked="False" Margin="0,16,0,0" Checked="OnDiagnosticLogToggled" Unchecked="OnDiagnosticLogToggled" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Off by default. Records what the app does with your devices and the pipeline (no audio, no transcript) so a problem can be diagnosed." />
+                                        <StackPanel Orientation="Horizontal" Margin="28,6,0,0">
+                                            <ui:Button Content="Open log folder" Click="OnOpenLogFolder" />
+                                            <ui:Button Content="Clear log" Margin="6,0,0,0" Click="OnClearLog" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                        </TabControl>
                     </DockPanel>
                 </ui:Card>
             </Border>

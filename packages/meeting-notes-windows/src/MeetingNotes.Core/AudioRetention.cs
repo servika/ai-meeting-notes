@@ -82,6 +82,16 @@ public static class AudioRetention
         return (system, mic);
     }
 
+    /// <summary>
+    /// The extension a note should link to for these tracks: "m4a" only when that's
+    /// what is on disk.
+    /// </summary>
+    public static string LinkExtension(string systemTrack, string micTrack)
+    {
+        var present = new[] { systemTrack, micTrack }.Where(File.Exists).ToList();
+        return present.Count == 0 || present.Any(IsWav) ? "wav" : "m4a";
+    }
+
     public static bool IsWav(string path) =>
         path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
 

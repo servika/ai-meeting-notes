@@ -1,3 +1,4 @@
+using MeetingNotes.Core;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 
@@ -6,24 +7,30 @@ namespace MeetingNotes.Audio;
 /// <summary>
 /// Watches the default input (microphone) device and, when another app starts
 /// using it (Zoom, Teams, Meet, etc.), suggests that the user start recording.
-/// Port of macOS MeetingDetector.swift.
+/// Port of macOS MeetingDetector.swift. When to suggest is decided by
+/// <see cref="MeetingDetectionState"/>; this class only reads the device.
 /// </summary>
 public sealed class MeetingDetector : IDisposable
 {
+    private readonly MeetingDetectionState _state = new();
     private System.Timers.Timer? _timer;
-    private bool _wasInUse;
-    private bool _dismissedThisCall;
 
-    public bool SuggestRecording { get; private set; }
+    public bool Suggesting => _state.Suggesting;
 
-    /// <summary>Set externally: true while the app is recording/processing.</summary>
+    /// <summary>
+    /// Set externally: true while the app is recording/processing. Called on a
+    /// background thread - it must not touch UI elements.
+    /// </summary>
     public Func<bool> IsBusy { get; set; } = () => false;
 
-    /// <summary>Set externally: whether detection is enabled in settings.</summary>
+    /// <summary>Set externally: whether detection is on. Background thread, as above.</summary>
     public Func<bool> IsEnabled { get; set; } = () => true;
 
-    /// <summary>Fired on the rising edge when a meeting is first detected.</summary>
+    /// <summary>Raised (on a background thread) when a meeting is first detected.</summary>
     public event Action? MeetingDetected;
+
+    /// <summary>Raised (on a background thread) when a suggested meeting ended unanswered.</summary>
+    public event Action? MeetingEnded;
 
     public void Start()
     {
@@ -40,43 +47,19 @@ public sealed class MeetingDetector : IDisposable
         _timer = null;
     }
 
-    public void Dismiss()
-    {
-        SuggestRecording = false;
-        _dismissedThisCall = true;
-    }
-
-    public void Clear()
-    {
-        SuggestRecording = false;
-    }
+    /// <summary>The user answered, or is recording: don't ask again during this call.</summary>
+    public void Dismiss() => _state.Dismiss();
 
     private void Tick()
     {
-        bool inUse;
-        try { inUse = IsInputDeviceInUse(); }
-        catch { return; }
-
-        var prev = _wasInUse;
-
-        if (!inUse)
+        // The timer swallows exceptions, which once hid that detection never worked.
+        try
         {
-            _wasInUse = false;
-            _dismissedThisCall = false;
-            if (SuggestRecording) SuggestRecording = false;
-            return;
+            var change = _state.Tick(IsInputDeviceInUse(), IsBusy(), IsEnabled());
+            if (change == DetectionChange.Detected) MeetingDetected?.Invoke();
+            else if (change == DetectionChange.Ended) MeetingEnded?.Invoke();
         }
-
-        // Don't consume the rising edge while the app can't act on it: leave
-        // _wasInUse as-is so the meeting still fires once busy/disabled clears.
-        if (IsBusy() || !IsEnabled()) return;
-
-        _wasInUse = true;
-        if (!prev && !_dismissedThisCall)
-        {
-            SuggestRecording = true;
-            MeetingDetected?.Invoke();
-        }
+        catch (Exception ex) { DiagnosticLog.Exception("detect: tick", ex); }
     }
 
     private static bool IsInputDeviceInUse()
@@ -89,16 +72,12 @@ public sealed class MeetingDetector : IDisposable
         using (device)
         {
             var sessions = device.AudioSessionManager.Sessions;
-            // More than one session on the input device typically means another
-            // app has activated the mic alongside the idle session.
-            var activeCount = 0;
             for (var i = 0; i < sessions.Count; i++)
             {
                 using var session = sessions[i];
-                if (session.State == AudioSessionState.AudioSessionStateActive)
-                    activeCount++;
+                if (session.State == AudioSessionState.AudioSessionStateActive) return true;
             }
-            return activeCount > 0;
+            return false;
         }
     }
 
