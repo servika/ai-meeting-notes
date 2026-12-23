@@ -52,7 +52,7 @@ public static partial class NoteFormat
         var mine = personalNotes.Trim();
         if (mine.Length > 0) s += PersonalNotesHeading + "\n\n" + mine + "\n\n";
         if (!string.IsNullOrEmpty(summary)) s += summary + "\n\n";
-        s += "## Transcript\n\n" + (string.IsNullOrEmpty(transcript) ? "_(no speech detected)_" : transcript) + "\n";
+        s += "## Transcript\n\n" + (string.IsNullOrEmpty(transcript) ? NoSpeech : transcript) + "\n";
         s += "\n## Audio\n\n" + AudioSectionBody(audioName, audioExt, source == ImportSource);
         return s;
     }
@@ -173,6 +173,15 @@ public static partial class NoteFormat
         var t = ExtractTranscript(content);
         return t.Length == 0 || PlaceholderStarts.Any(p => t.StartsWith(p, StringComparison.Ordinal));
     }
+
+    /// <summary>The transcript worth keeping: "" for a stand-in or "no speech detected".</summary>
+    public static string ExistingTranscript(string content)
+    {
+        var t = ExtractTranscript(content);
+        return HasPlaceholderTranscript(content) || t.StartsWith(NoSpeech, StringComparison.Ordinal) ? "" : t;
+    }
+
+    private const string NoSpeech = "_(no speech detected)_";
 
     private static readonly string[] PlaceholderStarts =
         ["_Recording in progress", "_Importing ", "_Import stopped", "_Transcription stopped", "_Processing failed"];

@@ -285,6 +285,56 @@ final class MeetingFlowTests: XCTestCase {
 		XCTAssertTrue(updated.contains("Fresh transcript."), updated)
 	}
 
+	/// A finished note: transcript and summary, each naming the model that wrote it.
+	private func writeFinishedNote() throws {
+		try RecordingController.buildNote(
+			title: title, date: "2026-06-24 10-00-00", audioBase: audioBase, durationSeconds: 60,
+			personalNotes: "- mine", summary: "## Short summary\nOld summary.",
+			transcript: "[0:00] **You:** Old transcript.", model: "old-speech", summaryModel: "old/writer")
+			.write(to: notePath, atomically: true, encoding: .utf8)
+	}
+
+	func testRegeneratingWithTranscribeOffKeepsTheNote() throws {
+		try writeFinishedNote()
+		let before = try noteContent()
+		settings.transcribeMeetings = false
+		let stub = try StubSummaryServer.returning("unused", in: vault)
+		useSummaryEngine(stub)
+
+		runToCompletion { controller.regenerate(meeting()) }
+
+		XCTAssertEqual(try noteContent(), before)
+		XCTAssertTrue(controller.status.contains("Transcribe is off"), controller.status)
+	}
+
+	func testRegeneratingWithSummarizeOffKeepsTheSummaryAndItsModel() throws {
+		try writeFinishedNote()
+		settings.summarizeMeetings = false
+		useWhisper(try StubWhisper.emitting(in: vault, system: [(0, 2, "Fresh transcript.")], mic: []))
+
+		runToCompletion { controller.regenerate(meeting()) }
+
+		let note = try noteContent()
+		XCTAssertTrue(note.contains("## Short summary\nOld summary."), note)
+		XCTAssertTrue(note.contains("Fresh transcript."), note)
+		XCTAssertFalse(note.contains("Old transcript."), note)
+		XCTAssertEqual(RecordingController.frontmatterValue("summary_model", in: note), "old/writer")
+		XCTAssertNotEqual(RecordingController.frontmatterValue("model", in: note), "old-speech")
+		XCTAssertTrue(controller.status.contains("kept the previous summary"), controller.status)
+	}
+
+	func testRecognizingNoSpeechKeepsTheNote() throws {
+		try writeFinishedNote()
+		let before = try noteContent()
+		useWhisper(try StubWhisper.silent(in: vault))
+		useSummaryEngine(try StubSummaryServer.returning("unused", in: vault))
+
+		runToCompletion { controller.regenerate(meeting()) }
+
+		XCTAssertEqual(try noteContent(), before)
+		XCTAssertTrue(controller.status.contains("No speech recognized"), controller.status)
+	}
+
 	func testASilentRecordingProducesANoteWithoutCallingTheEngine() throws {
 		useWhisper(try StubWhisper.silent(in: vault))
 		let stub = try StubSummaryServer.returning("unused", in: vault)

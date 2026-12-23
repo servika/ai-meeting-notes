@@ -225,35 +225,38 @@ final class RecordingController: ObservableObject {
 			self.beginEstimate(audioSeconds: Double(dur), model: estModel)
 			do {
 				let (transcript, summary, model, summaryModel, summaryError) = try self.transcribeAndSummarize(systemWav: systemWav, micWav: micWav, speakerCount: speakers, people: Self.people(in: content), personalNotes: Self.existingPersonalNotes(in: content), imported: imported, cancel: token)
-				// If this run's summary failed (e.g. an overloaded local model timed out),
-				// don't wipe the note's existing summary - keep it rather than overwrite it
-				// with nothing. The transcript is always refreshed.
-				var finalSummary = summary
-				var finalSummaryModel = summaryModel
-				if summaryError != nil {
-					let previous = Self.existingSummaryBlock(in: content)
-					// Keeping the old summary means keeping the model that wrote it -
-					// otherwise the note would credit this run's engine for text it
-					// didn't produce (or drop the attribution entirely).
-					if !previous.isEmpty {
-						finalSummary = previous
-						finalSummaryModel = Self.frontmatterValue("summary_model", in: content) ?? ""
-					}
-				}
 				// Re-generate only re-transcribes; it never changes the audio. Use the
 				// "Compress audio" action to shrink a recording without re-transcribing.
 				// Re-resolve the note here, not up front: a rename during the (minutes-long)
 				// re-generation would otherwise recreate the old filename as a duplicate.
 				let outURL = self.currentNoteURL(audioBase: audioBase, in: meetingsDir, fallback: noteURL)
 				let outTitle = outURL.deletingPathExtension().lastPathComponent
+				// Never replace text with nothing: what this run didn't produce (a stage is
+				// switched off, the summary failed, no speech was recognized) stays, along
+				// with the model credited for it.
+				let current = ((try? String(contentsOf: outURL, encoding: .utf8)) ?? content).replacingOccurrences(of: "\r\n", with: "\n")
+				let oldTranscript = Self.existingTranscript(in: current), oldSummary = Self.existingSummaryBlock(in: current)
+				let keptTranscript = transcript.isEmpty && !oldTranscript.isEmpty
+				let keptSummary = summary.isEmpty && !oldSummary.isEmpty
+				let finalModel = keptTranscript ? Self.frontmatterValue("model", in: current) ?? "" : model
+				let finalSummaryModel = keptSummary ? Self.frontmatterValue("summary_model", in: current) ?? "" : summaryModel
 				// Your own notes are carried across untouched - a re-generate replaces
 				// what the model wrote, never what you wrote.
-				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), tags: self.ownTags(at: outURL), source: source, personalNotes: self.personalNotes(at: outURL), summary: finalSummary, transcript: transcript, audioExt: audioExt, model: model, summaryModel: finalSummaryModel)
+				let note = Self.buildNote(title: outTitle, date: date, audioBase: audioBase, durationSeconds: dur, speakerCount: speakers, people: self.people(at: outURL), tags: self.ownTags(at: outURL), source: source, personalNotes: self.personalNotes(at: outURL), summary: keptSummary ? oldSummary : summary, transcript: keptTranscript ? oldTranscript : transcript, audioExt: audioExt, model: finalModel, summaryModel: finalSummaryModel)
 				try note.write(to: outURL, atomically: true, encoding: .utf8)
-				Self.recordRate(audioSeconds: Double(dur), model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
-				if let summaryError {
-					let kept = Self.existingSummaryBlock(in: content).isEmpty ? "" : " (kept the previous one)"
+				// Without a transcription the time says nothing about the model's speed.
+				if !model.isEmpty {
+					Self.recordRate(audioSeconds: Double(dur), model: estModel, processingSeconds: Date().timeIntervalSince(self.procStart ?? Date()))
+				}
+				if model.isEmpty {
+					self.finish(status: "Transcribe is off in Settings - the note keeps its text")
+				} else if keptTranscript {
+					self.finish(status: "⚠️ No speech recognized - kept the previous text")
+				} else if let summaryError {
+					let kept = keptSummary ? " (kept the previous one)" : ""
 					self.finish(status: "⚠️ Re-generated transcript - summary failed\(kept): \(summaryError)")
+				} else if keptSummary {
+					self.finish(status: "✅ Re-generated transcript, kept the previous summary")
 				} else {
 					self.finish(status: "✅ Re-generated \(outTitle)")
 				}
@@ -416,6 +419,17 @@ final class RecordingController: ObservableObject {
 		// Start at the first "## " heading (skips the leading "# Title" line).
 		guard let start = body.range(of: "## ") else { return "" }
 		return String(body[start.lowerBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	/// The transcript in an existing note, or "" when there's only a stand-in the app
+	/// wrote ("Recording in progress…", "no speech detected"), so nothing to keep.
+	static func existingTranscript(in content: String) -> String {
+		guard let start = content.range(of: "\n## Transcript\n") else { return "" }
+		var text = String(content[start.upperBound...])
+		if let audio = text.range(of: "\n## Audio") { text = String(text[..<audio.lowerBound]) }
+		text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+		let standIns = ["_(no speech detected)_", "_Recording in progress", "_Importing ", "_Import stopped", "_Transcription stopped", "_Processing failed"]
+		return standIns.contains(where: text.hasPrefix) ? "" : text
 	}
 
 	// MARK: personal notes

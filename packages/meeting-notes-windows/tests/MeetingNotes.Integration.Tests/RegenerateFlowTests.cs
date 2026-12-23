@@ -34,6 +34,51 @@ public class RegenerateFlowTests : VaultFixture
     }
 
     [Fact]
+    public async Task With_transcribe_off_the_note_is_unchanged()
+    {
+        await FirstRunAsync();
+        var before = await File.ReadAllTextAsync(NotePath);
+
+        using var ok = StubSummaryServer.Returning("unused");
+        var result = await RunAsync(Whisper("unused"), Options(ok) with { Transcribe = false });
+
+        Assert.Equal(before, await File.ReadAllTextAsync(NotePath));
+        Assert.Contains("Transcribe is off", result.Kept);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task With_summarize_off_or_no_engine_the_summary_and_its_model_stay(bool switchedOff)
+    {
+        await FirstRunAsync();
+
+        using var ok = StubSummaryServer.Returning("unused");
+        var opts = switchedOff ? Options(ok) with { Summarize = false } : Options(ok) with { Engine = null };
+        var result = await RunAsync(Whisper("Second pass."), opts);
+
+        var note = await File.ReadAllTextAsync(NotePath);
+        Assert.Contains("The good summary.", note);
+        Assert.Contains("Second pass.", note);
+        Assert.DoesNotContain("First pass.", note);
+        Assert.Equal("ollama/stub-model", NoteFormat.FrontmatterValue("summary_model", note));
+        Assert.Equal("Kept the previous summary.", result.Kept);
+    }
+
+    [Fact]
+    public async Task Recognizing_no_speech_leaves_the_note_unchanged()
+    {
+        await FirstRunAsync();
+        var before = await File.ReadAllTextAsync(NotePath);
+
+        using var ok = StubSummaryServer.Returning("unused");
+        var result = await RunAsync(StubWhisper.Emitting(Dir, system: [], mic: []), Options(ok));
+
+        Assert.Equal(before, await File.ReadAllTextAsync(NotePath));
+        Assert.Contains("No speech recognized", result.Kept);
+    }
+
+    [Fact]
     public async Task The_note_names_the_speech_model()
     {
         await FirstRunAsync();

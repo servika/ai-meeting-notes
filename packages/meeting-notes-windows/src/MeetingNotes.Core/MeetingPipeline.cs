@@ -19,8 +19,11 @@ public sealed record PipelineOptions
 /// <summary>Live progress from the pipeline, passed to the UI via IProgress.</summary>
 public sealed record PipelineProgress(double Fraction, string Status);
 
-/// <summary>Result of pipeline processing.</summary>
-public sealed record PipelineResult(string NotePath, string? SummaryWarning = null);
+/// <summary>
+/// Result of pipeline processing. <paramref name="Kept"/> says which text from an earlier
+/// run the note keeps because this run had none to replace it, and why.
+/// </summary>
+public sealed record PipelineResult(string NotePath, string? SummaryWarning = null, string? Kept = null);
 
 /// <summary>
 /// Headless processing pipeline: takes the two captured tracks and produces the
@@ -127,10 +130,25 @@ public sealed class MeetingPipeline(
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new(0.98, "Saving note…"));
+        // Never replace text with nothing: what this run didn't produce (a stage is switched
+        // off, no speech was recognized) stays, along with the model credited for it.
+        string? kept = null;
+        if (summary.Length == 0)
+        {
+            (summary, summaryModel) = MeetingStore.ReadSummary(NotePath());
+            if (summary.Length > 0) kept = "Kept the previous summary.";
+        }
+        if (transcript.Length == 0 && MeetingStore.ReadTranscript(NotePath()) is { Transcript.Length: > 0 } old)
+        {
+            (transcript, model) = old;
+            kept = opts.Transcribe
+                ? "No speech recognized - kept the previous text."
+                : "Transcribe is off in Settings - the note keeps its text.";
+        }
         var path = store.WriteNoteAt(
             NotePath(), date, audioBase, durationSeconds, speakerCount,
             summary, transcript, opts.AppVersion, audioExt, summaryModel, model);
-        return new PipelineResult(path, summaryWarning);
+        return new PipelineResult(path, summaryWarning, kept);
     }
 
     /// <summary>One track's 0…1 progress as its share of the whole run.</summary>

@@ -108,6 +108,15 @@ public sealed class MeetingStore(string meetingsFolder)
         return File.Exists(path) ? NoteFormat.FrontmatterValue("source", File.ReadAllText(path)) ?? "" : "";
     }
 
+    /// <summary>The transcript on disk and the model that wrote it ("" when none).</summary>
+    public static (string Transcript, string Model) ReadTranscript(string path)
+    {
+        if (!File.Exists(path)) return ("", "");
+        var content = File.ReadAllText(path);
+        var transcript = NoteFormat.ExistingTranscript(content);
+        return (transcript, transcript.Length == 0 ? "" : NoteFormat.FrontmatterValue("model", content) ?? "");
+    }
+
     /// <summary>The summary on disk and the model that wrote it ("" when none).</summary>
     public static (string Summary, string Model) ReadSummary(string path)
     {

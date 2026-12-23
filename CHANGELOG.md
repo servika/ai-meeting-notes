@@ -14,6 +14,14 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.49.1] - 2026-12-23
+
+#### Fixed
+- **Re-generate no longer erases text it doesn't replace.** With Transcribe or Summarize
+  switched off, or no summary engine set up, the note lost the transcript or summary it
+  already had. The same happened when no speech was recognized. Now the existing text stays,
+  with the name of the model that wrote it, and the status line says what was kept.
+
 ### [0.49.0] - 2026-12-23
 
 #### Added
@@ -960,6 +968,14 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.17.1] - 2026-12-23
+
+#### Fixed
+- **Re-generate no longer erases text it doesn't replace.** With Transcribe or Summarize
+  switched off, or no summary engine set up, the note lost the transcript or summary it
+  already had. The same happened when no speech was recognized. Now the existing text stays,
+  with the name of the model that wrote it, and the status line says what was kept.
 
 ### [0.17.0] - 2026-12-23
 

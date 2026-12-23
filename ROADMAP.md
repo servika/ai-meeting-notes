@@ -28,8 +28,6 @@ Known differences:
   sherpa-onnx Windows binary plus its two ONNX models.
 - **Windows: Parakeet engine** (experimental on macOS). Needs our `parakeet-json`
   helper built for Windows in CI.
-- **Both: re-generating with Transcribe or Summarize off** erases the transcript or
-  summary the note already has. It should keep them.
 - **Calendar check for detected meetings** (macOS only) - on hold with the rest of
   the calendar integration.
 

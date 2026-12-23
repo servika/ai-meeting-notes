@@ -522,7 +522,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 });
             }
 
-            var msg = "Done.";
+            var msg = result.Kept is null ? "Done." : "Done. " + result.Kept;
             if (result.SummaryWarning is not null) msg = "⚠ " + result.SummaryWarning;
             else if (policy == "compressed") msg += " Audio compressed.";
             else if (policy == "delete") msg += " Audio removed.";
