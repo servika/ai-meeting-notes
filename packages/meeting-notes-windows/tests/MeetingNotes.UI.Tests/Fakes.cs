@@ -45,12 +45,25 @@ public sealed class FakeOllama : IDisposable
         });
     }
 
+    // A stand-in search model that knows one subject: money.
+    private static string Embed(JsonDocument request) => JsonSerializer.Serialize(new
+    {
+        embeddings = request.RootElement.GetProperty("input").EnumerateArray().Select(i =>
+        {
+            var v = new float[256];
+            var text = i.GetString()!.ToLowerInvariant();
+            v[text.Contains("budget") || text.Contains("spend") ? 0 : 1] = 1;
+            return v;
+        }),
+    });
+
     private async Task Answer(HttpListenerContext ctx)
     {
         try
         {
             string body;
-            if (ctx.Request.Url!.AbsolutePath == "/api/tags") body = """{"models":[{"name":"qwen2.5:7b"}]}""";
+            if (ctx.Request.Url!.AbsolutePath == "/api/tags") body = """{"models":[{"name":"embeddinggemma:300m-qat-q4_0"},{"name":"qwen2.5:7b"}]}""";
+            else if (ctx.Request.Url.AbsolutePath == "/api/embed") body = Embed(await JsonDocument.ParseAsync(ctx.Request.InputStream));
             else
             {
                 Summaries++;

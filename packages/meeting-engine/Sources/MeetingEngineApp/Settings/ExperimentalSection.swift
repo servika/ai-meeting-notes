@@ -9,6 +9,7 @@ struct ExperimentalSection: View {
 		switch flag {
 		case .speakerRecognition: return Diarizer.unavailableReason()
 		case .parakeetEngine: return ParakeetTranscriber.toolsUnavailableReason()
+		case .smartSearch: return nil   // SmartSearchControls says what's missing
 		}
 	}
 
@@ -28,6 +29,7 @@ struct ExperimentalSection: View {
 				if settings.experimentalMode, let reason = flagUnavailableReason(flag) {
 					stageNote("Unavailable: \(reason).")
 				}
+				if flag == .smartSearch, settings.isEnabled(flag) { SmartSearchControls() }
 			}
 		}
 	}

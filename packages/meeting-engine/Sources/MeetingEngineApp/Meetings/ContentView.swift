@@ -1,11 +1,13 @@
 import SwiftUI
 import AppKit
+import MeetingEngineCore
 
 struct ContentView: View {
 	@EnvironmentObject var settings: AppSettings
 	@EnvironmentObject var store: MeetingStore
 	@EnvironmentObject var controller: RecordingController
 	@EnvironmentObject var updates: UpdateChecker
+	@EnvironmentObject var smart: SmartSearchController
 	@State private var selection: Meeting.ID?
 	@State private var query = ""
 	@AppStorage("meetingsAsFolders") private var asFolders = false
@@ -25,6 +27,21 @@ struct ContentView: View {
 		return store.meetings.filter { m in
 			MeetingSearch.matches(query, m) && (person.map { MeetingPeople.took($0, partIn: m) } ?? true)
 		}
+	}
+
+	/// Found by meaning only, so not in the list above them.
+	private var relatedMeetings: [(meeting: Meeting, passage: String)] {
+		let listed = Set(filteredMeetings.map(\.id))
+		let person = person
+		return smart.hits.compactMap { hit in
+			guard !listed.contains(hit.id), let m = store.meetings.first(where: { $0.id == hit.id }),
+				person.map({ MeetingPeople.took($0, partIn: m) }) ?? true else { return nil }
+			return (m, hit.passage)
+		}
+	}
+
+	private func updateSmartSearch() {
+		smart.update(enabled: settings.isEnabled(.smartSearch), url: settings.ollamaURL, meetings: store.meetings)
 	}
 
 	var body: some View {
@@ -67,11 +84,12 @@ struct ContentView: View {
 					} else {
 						ForEach(filteredMeetings) { row($0, showsFolder: true) }
 					}
+					relatedSection
 				}
 				.listStyle(.sidebar)
 				.searchable(text: $query, placement: .sidebar, prompt: "Search, or @name for participants")
 				.overlay {
-					if isFiltering && filteredMeetings.isEmpty {
+					if isFiltering && filteredMeetings.isEmpty && relatedMeetings.isEmpty && !smart.isSearching {
 						ContentUnavailableView("No meetings found", systemImage: "magnifyingglass")
 					}
 				}
@@ -128,7 +146,14 @@ struct ContentView: View {
 			}
 		}
 		.tint(brand)
-		.onAppear { store.reload(folder: settings.meetingsDirURL) }
+		.onAppear {
+			smart.isBusy = { [weak controller] in controller.map { $0.isRecording || $0.busy } ?? false }
+			store.reload(folder: settings.meetingsDirURL)
+			updateSmartSearch()
+		}
+		.onChange(of: store.meetings) { updateSmartSearch() }
+		.onChange(of: settings.isEnabled(.smartSearch)) { updateSmartSearch() }
+		.onChange(of: query) { smart.search(query) }
 		.onChange(of: controller.activeID) {
 			guard let id = controller.activeID else { return }
 			// Don't leave a new recording hidden behind the filter.
@@ -157,6 +182,30 @@ struct ContentView: View {
 					if selection == meeting.id { selection = nil }
 				}
 			}
+	}
+
+	// MARK: search by meaning (experimental)
+
+	@ViewBuilder private var relatedSection: some View {
+		if settings.isEnabled(.smartSearch), SmartSearch.isUseful(query) {
+			if !relatedMeetings.isEmpty {
+				Section("Related by meaning") {
+					ForEach(relatedMeetings, id: \.meeting.id) { found in
+						VStack(alignment: .leading, spacing: 2) {
+							row(found.meeting, showsFolder: true)
+							Text(found.passage.replacingOccurrences(of: "\n", with: " "))
+								.font(.caption).foregroundStyle(.secondary).lineLimit(2)
+						}
+						.tag(found.meeting.id)
+					}
+				}
+			} else if smart.isSearching {
+				Text("Searching by meaning…").font(.caption).foregroundStyle(.secondary)
+			}
+			if let problem = smart.problem {
+				Text("Smart search is unavailable: \(problem).").font(.caption).foregroundStyle(.orange)
+			}
+		}
 	}
 
 	// MARK: participants

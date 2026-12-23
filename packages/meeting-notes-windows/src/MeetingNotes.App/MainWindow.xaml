@@ -307,6 +307,32 @@
 
                     <!-- Fill: meeting list with rich rows -->
                     <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <!-- Experimental: found by meaning, not by words -->
+                    <StackPanel x:Name="RelatedPanel" Grid.Row="1" Visibility="Collapsed" Margin="0,6,0,0">
+                        <TextBlock Text="Related by meaning" FontSize="12" FontWeight="SemiBold" Margin="4,0,0,2"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <ListBox x:Name="RelatedList" MaxHeight="190" SelectionChanged="OnRelatedSelected"
+                                 Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="2,2">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding When}" FontSize="11" />
+                                        <TextBlock Text="{Binding Passage}" FontSize="11" TextWrapping="Wrap" MaxHeight="31"
+                                                   TextTrimming="CharacterEllipsis" Opacity="0.8" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                    <TextBlock x:Name="SmartProblemText" Grid.Row="2" Visibility="Collapsed" FontSize="11" TextWrapping="Wrap"
+                               Margin="4,4,0,0" Foreground="#FF8C00" />
                     <TextBlock x:Name="NothingFound" Text="No meetings found" Visibility="Collapsed"
                                HorizontalAlignment="Center" Margin="0,24,0,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -560,6 +586,18 @@
                                             <ComboBoxItem Content="Light" />
                                             <ComboBoxItem Content="Dark" />
                                         </ComboBox>
+                                        <TextBlock Text="Experimental" FontWeight="SemiBold" Margin="0,16,0,2" />
+                                        <CheckBox x:Name="SmartSearchCheck" Content="Smart search" Checked="OnSmartSearchToggled" Unchecked="OnSmartSearchToggled" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Finds meetings by meaning, not just by words: &quot;budget cuts&quot; also finds the meeting where you reduced marketing spend, in any language. Uses a small model in Ollama on this PC (about 300 MB of memory, only while reading or searching). Meetings are read once in the background, with pauses, and never while recording or processing." />
+                                        <StackPanel x:Name="SmartSearchPanel" Visibility="Collapsed" Margin="28,4,0,0">
+                                            <TextBlock x:Name="SmartSearchStatus" FontSize="12" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="SmartSearchProgress" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                <ui:Button x:Name="SmartDownloadButton" Content="Download model" Appearance="Primary" Margin="0,0,6,0"
+                                                           Visibility="Collapsed" Click="OnDownloadSmartModel" />
+                                                <ui:Button Content="Refresh" AutomationProperties.Name="Refresh smart search" Click="OnCheckSmartModel" />
+                                            </StackPanel>
+                                        </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>

@@ -39,6 +39,8 @@ public sealed record AppSettings
     public string CustomPrompt { get; init; } = "";
     public bool DiagnosticLog { get; init; }
     public bool MeetingsAsFolders { get; init; }
+    /// <summary>Experimental: search by meaning (<see cref="Core.SmartSearch"/>).</summary>
+    public bool SmartSearch { get; init; }
     public List<string>? CollapsedFolders { get; init; }
     public string VocabularyHint { get; init; } = "";
     public Dictionary<string, string>? ModelByLanguage { get; init; }

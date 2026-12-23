@@ -222,6 +222,44 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public void Smart_search_finds_meetings_by_meaning()
+    {
+        Configure();
+        Directory.CreateDirectory(Meetings);
+        foreach (var (title, day, text) in new[] { ("Marketing", "02", "We will spend less on ads."), ("Lunch", "01", "Pizza again.") })
+            File.WriteAllText(Path.Combine(Meetings, title + ".md"),
+                $"---\ntype: meeting\ndate: 2026-12-{day} 10-00-00\naudio: recordings/{title}\nduration: 1800\napp_version: 0.17.0\n---\n\n# {title}\n\n## Short summary\n{text}\n");
+
+        using (var app = new AppDriver(Exe))
+        {
+            Until("the list", () => app.Shows("Marketing"));
+            app.Type("SearchBox", "budget cuts");
+            Until("no word matches", () => app.Shows("No meetings found"));
+            Assert.False(app.Shows("Related by meaning"));   // off until switched on
+
+            OpenSettings(app);
+            app.SetChecked("SmartSearchCheck", true);
+            Until("the model to be found", () => app.Find("SmartSearchStatus")?.Name == "✓ Ready.");
+            app.Get("SmartSearchStatus").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+            Shot("settings smart search");
+            app.ClickNamed("Done");
+            Until("the index", () => Directory.Exists(Path.Combine(DataDir, "search-index"))
+                && Directory.GetFiles(Path.Combine(DataDir, "search-index"), "*.vec").Length == 2);
+            app.Type("SearchBox", "budget planning");
+            Until("the related meeting", () => app.Shows("Related by meaning") && app.Shows("We will spend less on ads."));
+            Assert.False(app.Shows("Pizza"));
+            Shot("smart search");
+        }
+        using (var app = new AppDriver(Exe))   // it stays on
+        {
+            Until("the list", () => app.Shows("Marketing"));
+            Thread.Sleep(1500);
+            app.Type("SearchBox", "budget");
+            Until("the related meeting", () => app.Shows("Related by meaning"));
+        }
+    }
+
+    [Fact]
     public void Closing_keeps_it_running_and_quitting_keeps_the_meeting()
     {
         Configure();

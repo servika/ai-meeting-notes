@@ -7,6 +7,7 @@ struct MeetingNotesApp: App {
 	@StateObject private var controller: RecordingController
 	@StateObject private var detector: MeetingDetector
 	@StateObject private var updates = UpdateChecker()
+	@StateObject private var smart = SmartSearchController()
 	/// Notion-style floating "are you in a meeting?" card + optional calendar signal.
 	private let prompt = MeetingPromptController()
 	private let calendar = CalendarMonitor()
@@ -50,6 +51,7 @@ struct MeetingNotesApp: App {
 				.environmentObject(store)
 				.environmentObject(controller)
 				.environmentObject(detector)
+				.environmentObject(smart)
 				.frame(minWidth: 760, minHeight: 480)
 				.environmentObject(updates)
 				.onAppear {
@@ -73,6 +75,7 @@ struct MeetingNotesApp: App {
 		}
 		Settings {
 			SettingsView().environmentObject(settings).environmentObject(updates)
+				.environmentObject(smart).environmentObject(store)
 		}
 
 		// Separate utility window for cutting the tail off a recording (opened from

@@ -49,6 +49,7 @@ public partial class MainWindow
         if (selectAudio is not null && show is not null && _person is { } p && !MeetingPeople.TookPart(p, show)) _person = null;
         if (show is null) ClearDetail(); else ShowMeeting(show);
         FillList();
+        UpdateSmartIndex();
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e) => FillList();
@@ -63,6 +64,7 @@ public partial class MainWindow
         ShowPersonSuggestions(query);
         NothingFound.Visibility = filtering && rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _fillingList = true;
+        ShowRelated(query, rows);
         if (_asFolders)
         {
             MeetingList.ItemsSource = null;
@@ -96,7 +98,11 @@ public partial class MainWindow
 
     private void OnMeetingSelected(object sender, SelectionChangedEventArgs e)
     {
-        if (!_fillingList && MeetingList.SelectedItem is MeetingRow row) ShowMeeting(row.Meeting);
+        if (!_fillingList && MeetingList.SelectedItem is MeetingRow row)
+        {
+            RelatedList.SelectedItem = null;
+            ShowMeeting(row.Meeting);
+        }
     }
 
     // ---- detail ----

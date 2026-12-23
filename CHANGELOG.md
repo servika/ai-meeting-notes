@@ -14,6 +14,17 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.49.0] - 2026-12-23
+
+#### Added
+- **Smart search (experimental, off by default).** Finds meetings by meaning as well as by
+  words: "budget cuts" also finds the meeting where you reduced marketing spend, even in
+  another language. Such meetings are listed under **Related by meaning**, each with the
+  passage that fits. Switch it on in Settings → General → Experimental features. It uses a small model
+  (240 MB download) in Ollama on your computer: about 300 MB of memory, only while reading
+  or searching. Each meeting is read once in the background, with pauses, and never while
+  recording or processing. Nothing leaves your computer.
+
 ### [0.48.0] - 2026-12-22
 
 #### Added
@@ -949,6 +960,17 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.17.0] - 2026-12-23
+
+#### Added
+- **Smart search (experimental, off by default).** Finds meetings by meaning as well as by
+  words: "budget cuts" also finds the meeting where you reduced marketing spend, even in
+  another language. Such meetings are listed under **Related by meaning**, each with the
+  passage that fits. Switch it on in Settings → General → Experimental. It uses a small model
+  (240 MB download) in Ollama on your computer: about 300 MB of memory, only while reading
+  or searching. Each meeting is read once in the background, with pauses, and never while
+  recording or processing. Nothing leaves your computer.
 
 ### [0.16.0] - 2026-12-22
 

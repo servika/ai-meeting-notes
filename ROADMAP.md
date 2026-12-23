@@ -235,6 +235,12 @@ source (MIT; Electron app, same no-bot two-track idea as ours).
 
 ## Capture & product (the "Notion-grade" roadmap)
 
+- **Smart search (experimental since macOS 0.49.0, Windows 0.17.0).** Embeddings from
+  `embeddinggemma:300m-qat-q4_0` through Ollama. On 25 Ukrainian/English test queries over
+  12 short notes it put the right meeting first 23-24 times, as well as larger models did
+  (`nomic-embed-text`: 4, no use for Ukrainian). Before it leaves experimental: check the
+  relevance cut-off on a real archive, and consider answering questions over the found passages.
+
 - **Meetings by person.** Participants are stored as `people:` (macOS 0.42.0,
   Windows 0.9.0), also as `person/…` tags, with a filter in the meetings list (macOS
   0.47.0, Windows 0.15.0). Later, names from Zoom / Teams / Meet.
