@@ -62,9 +62,9 @@ public partial class MainWindow
         var rows = _allMeetings.Where(m => _person is null || MeetingPeople.TookPart(_person, m))
             .Where(m => MeetingSearch.Matches(query, m)).ToList();
         ShowPersonSuggestions(query);
-        NothingFound.Visibility = filtering && rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _fillingList = true;
         ShowRelated(query, rows);
+        NothingFound.Visibility = filtering && rows.Count == 0 && RelatedList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_asFolders)
         {
             MeetingList.ItemsSource = null;

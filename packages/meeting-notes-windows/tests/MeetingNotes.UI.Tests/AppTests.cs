@@ -248,6 +248,7 @@ public sealed class AppTests : IDisposable
             app.Type("SearchBox", "budget planning");
             Until("the related meeting", () => app.Shows("Related by meaning") && app.Shows("We will spend less on ads."));
             Assert.False(app.Shows("Pizza"));
+            Assert.False(app.Shows("No meetings found"));
             Shot("smart search");
         }
         using (var app = new AppDriver(Exe))   // it stays on
