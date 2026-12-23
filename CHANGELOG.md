@@ -969,6 +969,13 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.17.2] - 2026-12-23
+
+#### Fixed
+- **Setup no longer shows "Internal error: CallSpawnServer: Unexpected response: $0"**
+  when it finishes with **Launch AI Meeting Notes** ticked. The app now opens normally
+  after installing, without administrator rights.
+
 ### [0.17.1] - 2026-12-23
 
 #### Fixed

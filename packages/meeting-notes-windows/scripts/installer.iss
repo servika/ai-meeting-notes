@@ -50,7 +50,12 @@ Name: "{autodesktop}\AI Meeting Notes"; Filename: "{app}\MeetingNotes.App.exe"; 
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 
 [Run]
-Filename: "{app}\MeetingNotes.App.exe"; Description: "Launch AI Meeting Notes"; Flags: nowait postinstall skipifsilent
+; Launch through explorer.exe: Setup runs elevated, and the default postinstall launch
+; asks the original non-elevated Setup process to start the app, which fails with
+; "CallSpawnServer: Unexpected response: $0" when that process is gone or blocked
+; (e.g. by antivirus). runascurrentuser skips that hand-off; explorer.exe passes the
+; launch to the running desktop shell, so the app still starts non-elevated.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\MeetingNotes.App.exe"""; Description: "Launch AI Meeting Notes"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [Code]
 const
