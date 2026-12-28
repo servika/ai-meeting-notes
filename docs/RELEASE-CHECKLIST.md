@@ -125,7 +125,7 @@ into the mic). Use a scratch vault, not the real one.
    - Detection: **Incorrectly detected as malware/malicious**; detection name
      "Windows protected your PC / unrecognized app"; note that it's an open-source
      app built by GitHub Actions and link the release.
-   - Repeat for `AI-Meeting-Notes-Windows.zip`'s `MeetingNotes.App.exe` if the
+   - Repeat for `AI-Meeting-Notes-Windows-<version>.zip`'s `MeetingNotes.App.exe` if the
      portable build matters. Record the submission ID in the release sign-off.
 
    No reply is needed; the site's Windows download dialog covers users until then.

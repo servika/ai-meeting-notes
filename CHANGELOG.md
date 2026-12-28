@@ -969,6 +969,12 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.17.5] - 2026-12-28
+
+#### Changed
+- **The portable zip's file name now includes its version**, for example
+  `AI-Meeting-Notes-Windows-0.17.5.zip`, the same as the installer.
+
 ### [0.17.4] - 2026-12-28
 
 #### Changed

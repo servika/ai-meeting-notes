@@ -72,11 +72,10 @@ jobs:
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           Compress-Archive -Path publish/app/* -DestinationPath "publish/AI-Meeting-Notes-Windows-$v.zip" -Force
-          Copy-Item "publish/AI-Meeting-Notes-Windows-$v.zip" "publish/AI-Meeting-Notes-Windows.zip" -Force
           # ISCC resolves relative paths against the .iss folder (scripts/), so pass absolute paths.
           $appDir = (Resolve-Path publish/app).Path
           $outDir = (Resolve-Path publish).Path
-          # The installer keeps its version in the name (AI-Meeting-Notes-Setup-0.17.4.exe), so a
+          # The installer and the zip keep the version in their names (AI-Meeting-Notes-Setup-0.17.4.exe), so a
           # fresh download never lands next to an older copy with the same name.
           ISCC /DMyAppVersion=$v "/DMyAppDir=$appDir" "/O$outDir" scripts\installer.iss
 
@@ -101,9 +100,9 @@ jobs:
             Windows build of AI Meeting Notes (self-contained - no .NET install needed). Requires Windows 10/11 x64.
 
             - **Installer:** `AI-Meeting-Notes-Setup-${{ steps.ver.outputs.version }}.exe`
-            - **Portable zip:** `AI-Meeting-Notes-Windows.zip`
+            - **Portable zip:** `AI-Meeting-Notes-Windows-${{ steps.ver.outputs.version }}.zip`
 
             First run: open Settings, pick your Obsidian vault's Meetings folder, click **Download** to get a whisper model, then **Record**.
           files: |
-            packages/meeting-notes-windows/publish/AI-Meeting-Notes-Windows.zip
+            packages/meeting-notes-windows/publish/AI-Meeting-Notes-Windows-${{ steps.ver.outputs.version }}.zip
             packages/meeting-notes-windows/publish/AI-Meeting-Notes-Setup-${{ steps.ver.outputs.version }}.exe
