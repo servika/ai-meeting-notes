@@ -79,7 +79,7 @@ jobs:
       - name: Build the app, installer and tests
         run: |
           $v = (Get-Content VERSION).Trim()
-          choco install innosetup -y --no-progress
+          choco install innosetup --version 6.7.1 -y --no-progress
           ./scripts/build-app.ps1
           if (-not (Test-Path publish/AI-Meeting-Notes-Setup.exe)) { throw "no installer built" }
           if (-not (Test-Path publish/app/whisper-cli.exe) -and -not (Test-Path publish/app/vendor/whisper-cli.exe)) { throw "whisper-cli not bundled" }

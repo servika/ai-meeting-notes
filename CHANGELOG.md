@@ -969,6 +969,16 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.17.3] - 2026-12-28
+
+#### Fixed
+- **Setup no longer stops at the start with "Internal error: ShellExecuteEx returned
+  hProcess=0".** It now installs for the current user only, in
+  `%LOCALAPPDATA%\Programs\AI Meeting Notes`, so it doesn't need administrator rights.
+  If an earlier version is installed in Program Files, Setup removes it first. Windows
+  asks for administrator rights once for that. Settings, models and notes stay as they are.
+  To install for all users, run Setup with `/ALLUSERS`.
+
 ### [0.17.2] - 2026-12-23
 
 #### Fixed

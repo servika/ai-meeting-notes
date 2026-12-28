@@ -18,6 +18,13 @@ AppId={{2B67AD51-00C0-41DF-8AAF-3E73F3FEE619}
 AppName=AI Meeting Notes
 AppVersion={#MyAppVersion}
 AppPublisher=Serg Bataev
+; Install per user (%LOCALAPPDATA%\Programs) without administrator rights. An installer
+; that needs admin starts a second, elevated copy of itself; on some PCs (privilege
+; managers, locked-down UAC) Windows gives back no handle for it and Setup stops with
+; "Internal error: ShellExecuteEx returned hProcess=0" before showing anything.
+; IT can still install for all users with /ALLUSERS.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=commandline
 DefaultDirName={autopf}\AI Meeting Notes
 DefaultGroupName=AI Meeting Notes
 ; Upgrades land in the same folder with the same task selections as before.
@@ -50,11 +57,10 @@ Name: "{autodesktop}\AI Meeting Notes"; Filename: "{app}\MeetingNotes.App.exe"; 
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 
 [Run]
-; Launch through explorer.exe: Setup runs elevated, and the default postinstall launch
-; asks the original non-elevated Setup process to start the app, which fails with
-; "CallSpawnServer: Unexpected response: $0" when that process is gone or blocked
-; (e.g. by antivirus). runascurrentuser skips that hand-off; explorer.exe passes the
-; launch to the running desktop shell, so the app still starts non-elevated.
+; Launch through explorer.exe with runascurrentuser. When Setup runs elevated (/ALLUSERS),
+; the default postinstall launch asks the original non-elevated Setup process to start
+; the app, which can fail with "CallSpawnServer: Unexpected response: $0".
+; explorer.exe passes the launch to the desktop shell, so the app never runs elevated.
 Filename: "{win}\explorer.exe"; Parameters: """{app}\MeetingNotes.App.exe"""; Description: "Launch AI Meeting Notes"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [Code]
@@ -66,7 +72,9 @@ const
 
 // Path to the previous install's uninstaller (unins000.exe), unquoted, or '' if
 // there's no prior install. Checks both registry views + per-user, so a 32- or
-// 64-bit or per-user prior install is still found.
+// 64-bit or per-user prior install is still found. Up to 0.17.2 Setup installed for
+// all users in Program Files; its uninstaller asks for administrator rights once
+// (UAC), then the app moves to the per-user folder.
 function OldUninstaller(): String;
 var
   cmd: String;
