@@ -969,6 +969,13 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.17.4] - 2026-12-28
+
+#### Changed
+- **The installer's file name now includes its version**, for example
+  `AI-Meeting-Notes-Setup-0.17.4.exe`. A new download no longer ends up as
+  `AI-Meeting-Notes-Setup (1).exe` next to an older copy, so it's clear which one to run.
+
 ### [0.17.3] - 2026-12-28
 
 #### Fixed

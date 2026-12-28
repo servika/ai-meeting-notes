@@ -117,7 +117,7 @@ into the mic). Use a scratch vault, not the real one.
    The installer is unsigned, so every new build starts with zero SmartScreen
    reputation. Submitting it to Microsoft often clears the "Windows protected your
    PC" screen for that exact file within a few days:
-   - Download `AI-Meeting-Notes-Setup.exe` from the release (the file users get -
+   - Download `AI-Meeting-Notes-Setup-<version>.exe` from the release (the file users get -
      its hash must match).
    - Go to <https://www.microsoft.com/wdsi/filesubmission>, choose **Home customer**
      (or **Software developer** if signed in with a Microsoft account), product

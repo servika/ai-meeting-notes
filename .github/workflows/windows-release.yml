@@ -76,8 +76,9 @@ jobs:
           # ISCC resolves relative paths against the .iss folder (scripts/), so pass absolute paths.
           $appDir = (Resolve-Path publish/app).Path
           $outDir = (Resolve-Path publish).Path
+          # The installer keeps its version in the name (AI-Meeting-Notes-Setup-0.17.4.exe), so a
+          # fresh download never lands next to an older copy with the same name.
           ISCC /DMyAppVersion=$v "/DMyAppDir=$appDir" "/O$outDir" scripts\installer.iss
-          Copy-Item "publish/AI-Meeting-Notes-Setup-$v.exe" "publish/AI-Meeting-Notes-Setup.exe" -Force
 
       - name: Sign installer (Azure Trusted Signing)
         if: ${{ env.AZURE_TENANT_ID != '' }}
@@ -89,7 +90,7 @@ jobs:
           endpoint: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
           trusted-signing-account-name: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}/packages/meeting-notes-windows/publish/AI-Meeting-Notes-Setup.exe
+          files: ${{ github.workspace }}/packages/meeting-notes-windows/publish/AI-Meeting-Notes-Setup-${{ steps.ver.outputs.version }}.exe
 
       - name: Create / update GitHub Release
         uses: softprops/action-gh-release@v3
@@ -99,10 +100,10 @@ jobs:
           body: |
             Windows build of AI Meeting Notes (self-contained - no .NET install needed). Requires Windows 10/11 x64.
 
-            - **Installer:** `AI-Meeting-Notes-Setup.exe`
+            - **Installer:** `AI-Meeting-Notes-Setup-${{ steps.ver.outputs.version }}.exe`
             - **Portable zip:** `AI-Meeting-Notes-Windows.zip`
 
             First run: open Settings, pick your Obsidian vault's Meetings folder, click **Download** to get a whisper model, then **Record**.
           files: |
             packages/meeting-notes-windows/publish/AI-Meeting-Notes-Windows.zip
-            packages/meeting-notes-windows/publish/AI-Meeting-Notes-Setup.exe
+            packages/meeting-notes-windows/publish/AI-Meeting-Notes-Setup-${{ steps.ver.outputs.version }}.exe
