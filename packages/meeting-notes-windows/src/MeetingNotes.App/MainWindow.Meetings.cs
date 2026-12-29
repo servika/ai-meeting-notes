@@ -141,6 +141,7 @@ public partial class MainWindow
         _otherSpeakers = SpeakerLabels.Others(NoteFormat.ExistingTranscript(content));
         LoadAudioPlayer(m, content);
         UpdateDetailState();
+        ShowSuggestions(m, content);
     }
 
     private void OnMyNotesChanged(object sender, TextChangedEventArgs e)

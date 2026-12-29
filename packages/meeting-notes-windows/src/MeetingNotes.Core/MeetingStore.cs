@@ -32,6 +32,8 @@ public sealed record Meeting(
 public sealed class MeetingStore(string meetingsFolder)
 {
     // Recording-timestamp format used in note frontmatter (`date:`).
+    public string Root => meetingsFolder;
+
     private const string DateFormat = "yyyy-MM-dd HH-mm-ss";
 
     /// <summary>Write (or overwrite) a meeting note named <paramref name="title"/>.md. Returns its path.</summary>
@@ -155,6 +157,19 @@ public sealed class MeetingStore(string meetingsFolder)
         if (updated == content) return false;
         File.WriteAllText(path, updated);
         return true;
+    }
+
+    /// <summary>
+    /// Rename a person in every meeting where they are a speaker. A meeting that only lists the name
+    /// among its participants is left alone: that can be somebody else. Returns how many changed.
+    /// </summary>
+    public int RenameSpeaker(string from, string to)
+    {
+        var changed = 0;
+        foreach (var m in List())
+            if (SpeakerLabels.Others(ReadTranscript(m.Path).Transcript).Contains(from)
+                && SaveSpeakers(m.Path, new Dictionary<string, string> { [from] = to }, ReadSpeakerCount(m.Path))) changed++;
+        return changed;
     }
 
     /// <summary>The tags the user added to the note, to carry across a re-generate.</summary>

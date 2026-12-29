@@ -408,6 +408,9 @@
                             </DockPanel>
                         </Border>
 
+                        <!-- "Them 1 sounds like Olena" -->
+                        <StackPanel x:Name="SuggestionsPanel" DockPanel.Dock="Top" />
+
                         <!-- Title + icon toolbar -->
                         <DockPanel DockPanel.Dock="Top" Margin="0,4,0,6">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
@@ -664,12 +667,12 @@
                                                 <CheckBox x:Name="GpuCheck" Content="Transcribe on the graphics card (experimental)" Margin="0,16,0,0" />
                                                 <TextBlock x:Name="GpuNote" FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Much faster on a PC with a good NVIDIA, AMD or Intel card. Available once Test this PC has seen your card recognize speech correctly. If the card fails, the processor takes over. Summaries aren't affected: Ollama uses the card by itself." />
                                                 <CheckBox x:Name="SpeakersCheck" Content="Recognize speakers (experimental)" Margin="0,16,0,0" Checked="OnSpeakersToggled" Unchecked="OnSpeakersToggled" />
-                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Tells the other participants apart by voice: Them 1, Them 2… Name them with the Speakers button on a meeting. Runs on this PC and adds a few minutes per hour of recording." />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Tells the other participants apart by voice: Them 1, Them 2… Name them with the Speakers button on a meeting. Runs on this PC and can add 10 minutes or more per hour of recording." />
                                                 <StackPanel x:Name="SpeakersPanel" Visibility="Collapsed" Margin="28,4,0,0">
                                                     <TextBlock x:Name="SpeakersStatus" FontSize="12" TextWrapping="Wrap" />
                                                     <ui:Button x:Name="SpeakersDownloadButton" Content="Download models" Appearance="Primary" Margin="0,4,0,0" Visibility="Collapsed" Click="OnDownloadSpeakerModels" />
                                                     <CheckBox x:Name="RememberVoicesCheck" Content="Remember the voices of people I name" Margin="0,8,0,0" Checked="OnRememberVoicesToggled" Unchecked="OnRememberVoicesToggled" />
-                                                    <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Then they are named by themselves in later meetings. A voice print can identify a person, so ask for their consent. It stays on this PC, encrypted for your Windows account." />
+                                                    <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Then the app suggests their names in your other meetings. A voice print can identify a person, so ask for their consent. It stays on this PC, encrypted for your Windows account." />
                                                     <StackPanel x:Name="VoicesPanel" Margin="28,4,0,0" />
                                                 </StackPanel>
                                                 <CheckBox x:Name="SmartSearchCheck" Content="Smart search (experimental)" Margin="0,16,0,0" Checked="OnSmartSearchToggled" Unchecked="OnSmartSearchToggled" />

@@ -16,7 +16,7 @@ public sealed record PipelineOptions
     public string AudioRetention { get; init; } = "original";
     /// <summary>Tells the voices of the system track apart; null = everyone there is "Them".</summary>
     public SpeakerRecognizer? Speakers { get; init; }
-    /// <summary>People to recognize by voice.</summary>
+    /// <summary>People to suggest when a voice sounds like theirs.</summary>
     public IReadOnlyList<SavedVoice> Voices { get; init; } = [];
 }
 
@@ -26,10 +26,12 @@ public sealed record PipelineProgress(double Fraction, string Status);
 /// <summary>
 /// Result of pipeline processing. <paramref name="Kept"/> says which text from an earlier
 /// run the note keeps because this run had none to replace it, and why.
-/// <paramref name="SpeakerProblem"/> says why voices weren't told apart although that was asked for.
+/// <paramref name="SpeakerProblem"/> says why voices weren't told apart although that was asked for;
+/// <paramref name="Suggested"/> is who the unnamed ones sound like (label → saved person).
 /// </summary>
 public sealed record PipelineResult(
-    string NotePath, string? SummaryWarning = null, string? Kept = null, string? SpeakerProblem = null);
+    string NotePath, string? SummaryWarning = null, string? Kept = null, string? SpeakerProblem = null,
+    IReadOnlyDictionary<string, string>? Suggested = null);
 
 /// <summary>
 /// Headless processing pipeline: takes the two captured tracks and produces the
@@ -50,6 +52,7 @@ public sealed class MeetingPipeline(
         var summary = "";
         var summaryModel = "";
         string? summaryWarning = null, speakerProblem = null;
+        Dictionary<string, string>? suggested = null;
 
         // Stop before doing any work if the user already hit Stop; the stages that
         // shell out check the token themselves, but the cheap ones would otherwise
@@ -116,7 +119,8 @@ public sealed class MeetingPipeline(
                     var voices = await opts.Speakers.AnalyzeAsync(systemWav, speakerCount, Part(progress, 0.87, 0.90, status), ct);
                     if (voices.Spans.Count > 0)
                     {
-                        var labels = SpeakerVoices.Labels(voices, otherLabel, previousTranscript, opts.Voices);
+                        var labels = SpeakerVoices.Labels(voices, otherLabel, previousTranscript);
+                        suggested = SpeakerVoices.Suggest(labels.Select(l => (l.Value, voices.Prints.GetValueOrDefault(l.Key))), opts.Voices);
                         transcript = Transcriber.DiarizedMarkdown(SpeakerVoices.Relabel(segments, otherLabel, voices.Spans, labels));
                         store.WriteNoteAt(NotePath(), date, audioBase, durationSeconds, speakerCount,
                             previous.Summary, transcript, opts.AppVersion, audioExt, previous.Model, model);
@@ -183,7 +187,7 @@ public sealed class MeetingPipeline(
         var path = store.WriteNoteAt(
             NotePath(), date, audioBase, durationSeconds, speakerCount,
             summary, transcript, opts.AppVersion, audioExt, summaryModel, model);
-        return new PipelineResult(path, summaryWarning, kept, speakerProblem);
+        return new PipelineResult(path, summaryWarning, kept, speakerProblem, suggested);
     }
 
     /// <summary>One track's 0…1 progress as its share of the whole run.</summary>

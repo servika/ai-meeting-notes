@@ -35,6 +35,21 @@ public sealed class VoiceStore(string path, Func<string, string> protect, Func<s
         Save(voices);
     }
 
+    /// <summary>Rename a person. If <paramref name="to"/> is already known, the two become one.</summary>
+    public void Rename(string from, string to)
+    {
+        var voices = Load();
+        if (voices.Find(v => Same(v.Name, from)) is not { } voice) return;
+        voices.Remove(voice);
+        if (voices.Find(v => Same(v.Name, to)) is { } other)
+        {
+            voices.Remove(other);
+            voice = new(to, SpeakerVoices.Average([(voice.Print, voice.Samples), (other.Print, other.Samples)]) ?? other.Print, voice.Samples + other.Samples);
+        }
+        voices.Add(voice with { Name = to });
+        Save(voices);
+    }
+
     public void Forget(string name) => Save(Load().Where(v => !Same(v.Name, name)).ToList());
 
     public void ForgetAll() { if (File.Exists(path)) File.Delete(path); }

@@ -60,16 +60,26 @@ public class SpeakerVoicesTests
     public void Labels_count_only_the_people_without_a_name()
     {
         var v = Voices((0, 10, 5, 0), (10, 20, 3, 90), (20, 30, 1, 180));
-        Assert.Equal(["Them 1", "Them 2", "Them 3"], SpeakerVoices.Labels(v, "Them", "", []).Values);
-        Assert.Equal(["Them 1", "Olena", "Them 2"], SpeakerVoices.Labels(v, "Them", "", [new("Olena", Voice(90))]).OrderBy(l => Array.IndexOf([5, 3, 1], l.Key)).Select(l => l.Value));
-        Assert.Equal("Them", Assert.Single(SpeakerVoices.Labels(Voices((0, 10, 0, 0)), "Them", "", [])).Value);
+        Assert.Equal(["Them 1", "Them 2", "Them 3"], SpeakerVoices.Labels(v, "Them", "").Values);
+        var named = SpeakerVoices.Labels(v, "Them", "[0:10] **Olena:** Hi\n\n[0:20] **Them 3:** Hi");
+        Assert.Equal(("Them 1", "Olena", "Them 2"), (named[5], named[3], named[1]));
+        Assert.Equal("Them", Assert.Single(SpeakerVoices.Labels(Voices((0, 10, 0, 0)), "Them", "")).Value);
     }
 
     [Fact]
-    public void A_name_the_user_gave_survives_and_beats_the_saved_voice()
+    public void Only_speakers_without_a_name_get_a_suggestion()
+    {
+        SavedVoice[] saved = [new("Olena", Voice(0))];
+        var found = SpeakerVoices.Suggest([("Them 1", Voice(90)), ("Them 2", Voice(10)), ("Marta", Voice(0)), ("Them 3", null)], saved);
+        Assert.Equal("Olena", Assert.Single(found).Value);
+        Assert.Equal("Them 2", Assert.Single(found).Key);
+    }
+
+    [Fact]
+    public void A_name_the_user_gave_survives()
     {
         const string before = "[0:00] **Marta:** Hello there\n\n[0:10] **Them 2:** Hi\n\n[0:20] **You:** Good";
-        var labels = SpeakerVoices.Labels(Voices((0, 10, 0, 0), (10, 20, 1, 90)), "Them", before, [new("Olena", Voice(0))]);
+        var labels = SpeakerVoices.Labels(Voices((0, 10, 0, 0), (10, 20, 1, 90)), "Them", before);
         Assert.Equal("Marta", labels[0]);
         Assert.Equal("Them 1", labels[1]);
     }
@@ -94,7 +104,7 @@ public class SpeakerVoicesTests
 
 public class SpeakerLabelsTests
 {
-    private const string Note = """
+    private const string RawNote = """
         ---
         type: meeting
         tags: [meeting]
@@ -127,6 +137,9 @@ public class SpeakerLabelsTests
 
         **Them (system audio)**
         """;
+
+    // The file has Windows line endings when git checks it out there.
+    private static readonly string Note = RawNote.ReplaceLineEndings("\n");
 
     [Fact]
     public void Turns_know_who_speaks_and_for_how_long()
@@ -211,10 +224,62 @@ public sealed class VoiceStoreTests : IDisposable
         var olena = Store.Load().Single(v => v.Name == "olena");
         Assert.Equal(2, olena.Samples);
         Assert.Equal(0.71, olena.Print[0], 2);
-        Store.Forget("OLENA");
+        Store.Rename("olena", "Olena K");
+        Assert.Equal(2, Store.Load().Single(v => v.Name == "Olena K").Samples);
+        Store.Rename("nobody", "x");
+        Store.Forget("OLENA k");
         Assert.Equal(["Ivan"], Store.Load().Select(v => v.Name));
         Store.Forget("Ivan");
         Assert.False(File.Exists(File_));
+    }
+
+    [Fact]
+    public void Renaming_to_a_known_person_joins_the_voices()
+    {
+        Store.Remember("Olena", [1, 0]);
+        Store.Remember("Lena", [0, 1]);
+        Store.Rename("Lena", "Olena");
+        var one = Assert.Single(Store.Load());
+        Assert.Equal(("Olena", 2), (one.Name, one.Samples));
+        Assert.Equal(0.71, one.Print[0], 2);
+    }
+
+    [Fact]
+    public void Suggestions_last_until_answered()
+    {
+        const string transcript = "[0:00] **Them 1:** a\n\n[0:10] **Them 2:** b";
+        List<SavedVoice> voices = [new("Olena", [1, 0])];
+        var path = Path.Combine(_dir, "suggestions.json");
+        SpeakerSuggestions Reopened() => new(path);
+        Assert.False(Reopened().IsChecked("m", voices));
+        Reopened().Set("m", new Dictionary<string, string> { ["Them 1"] = "Olena", ["Them 7"] = "Olena" }, voices, relabeled: false);
+        Assert.Equal([("Them 1", "Olena")], Reopened().Open("m", transcript, voices));
+        Assert.True(Reopened().IsChecked("m", voices));
+        Assert.False(Reopened().IsChecked("m", [.. voices, new("Ivan", [0, 1])]));   // somebody new to try
+        Assert.Empty(Reopened().Open("m", transcript, []));                          // forgotten
+        Assert.Empty(Reopened().Open("m", "[0:00] **Olena:** a", voices));           // named by now
+
+        Reopened().Reject("m", "Them 1", "Olena");
+        Assert.Empty(Reopened().Open("m", transcript, voices));
+        Reopened().Set("m", new Dictionary<string, string> { ["Them 1"] = "Olena" }, voices, relabeled: false);
+        Assert.Empty(Reopened().Open("m", transcript, voices));   // still a no
+        Reopened().Set("m", new Dictionary<string, string> { ["Them 1"] = "Olena" }, voices, relabeled: true);
+        Assert.Single(Reopened().Open("m", transcript, voices));
+    }
+
+    [Fact]
+    public void Renaming_a_person_reaches_the_meetings_where_they_speak()
+    {
+        Directory.CreateDirectory(_dir);
+        string Note(string name, string label, string people) => $"---\ntype: meeting\ndate: 2026-12-01 10-00-00\naudio: recordings/{name}\nspeakers: 2\npeople: [{people}]\napp_version: 0.21.0\n---\n\n# {name}\n\n## Transcript\n\n[0:00] **{label}:** hi\n\n## Audio\n";
+        File.WriteAllText(Path.Combine(_dir, "A.md"), Note("A", "Olena", "Olena, Ivan"));
+        File.WriteAllText(Path.Combine(_dir, "B.md"), Note("B", "Them 1", "Olena"));
+        Assert.Equal(1, new MeetingStore(_dir).RenameSpeaker("Olena", "Olha"));
+        var a = File.ReadAllText(Path.Combine(_dir, "A.md"));
+        Assert.Contains("**Olha:** hi", a);
+        Assert.Contains("speakers: 2", a);
+        Assert.Equal(["Ivan", "Olha"], NoteFormat.People(a));
+        Assert.Equal(["Olena"], NoteFormat.People(File.ReadAllText(Path.Combine(_dir, "B.md"))));   // maybe another Olena
     }
 
     [Fact]

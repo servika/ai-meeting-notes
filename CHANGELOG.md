@@ -997,10 +997,12 @@ First release of the standalone macOS app.
   their names. A name replaces the label in the transcript and the summary, is added to the
   participants, and stays when you re-generate. If voices were split wrongly, say how many
   people there were and re-generate.
-- **Remember voices**, a separate switch, off by default. Tick a person when naming them and
-  they are named by themselves in later meetings. A voice print can identify somebody, so ask
-  for their consent. Prints are kept only for people you ticked, on this PC, encrypted for your
-  Windows account; **Forget** removes them.
+- **Remember voices**, a separate switch, off by default. Tick a person when naming them, and
+  other meetings, new and old, suggest them: "Them 1 sounds like Olena". **Yes** puts the name
+  in the transcript, the summary and the participants. **Settings → Advanced** lists the people
+  remembered: **Rename** also changes the meetings where they speak, **Forget** removes the voice.
+  A voice print can identify somebody, so ask for their consent. Prints are kept only for people
+  you ticked, on this PC, encrypted for your Windows account.
 
 ### [0.20.0] - 2026-12-29
 

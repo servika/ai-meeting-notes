@@ -112,10 +112,9 @@ public static class SpeakerVoices
 
     /// <summary>
     /// The label of each voice: a name the user gave in the earlier <paramref name="transcript"/>,
-    /// else a saved person, else "Them 1", "Them 2"… in order of appearance (just "Them" for a single voice).
+    /// else "Them 1", "Them 2"… in order of appearance (just "Them" for a single voice).
     /// </summary>
-    public static Dictionary<int, string> Labels(
-        VoiceAnalysis voices, string generic, string transcript, IReadOnlyCollection<SavedVoice> saved)
+    public static Dictionary<int, string> Labels(VoiceAnalysis voices, string generic, string transcript)
     {
         var before = SpeakerLabels.Turns(transcript);
         var order = voices.Spans.OrderBy(s => s.Start).Select(s => s.Speaker).Distinct().ToList();
@@ -129,12 +128,24 @@ public static class SpeakerVoices
                         said[turn.Speaker] = said.GetValueOrDefault(turn.Speaker) + o;
             var top = said.OrderByDescending(s => s.Value).FirstOrDefault();
             if (top.Key is not null && SpeakerLabels.IsName(top.Key) && top.Value > said.Values.Sum() / 2) labels[id] = top.Key;
-            else if (voices.Prints.TryGetValue(id, out var print) && Match(print, saved) is { } name) labels[id] = name;
         }
         var number = 0;
         foreach (var id in order.Where(id => !labels.ContainsKey(id)))
             labels[id] = order.Count == 1 ? generic : $"{generic} {++number}";
         return labels;
+    }
+
+    /// <summary>
+    /// Who the speakers without a name sound like, by label. Only a suggestion: a wrong name in a
+    /// note is worse than none, so the user confirms it.
+    /// </summary>
+    public static Dictionary<string, string> Suggest(
+        IEnumerable<(string Label, float[]? Print)> speakers, IReadOnlyCollection<SavedVoice> saved)
+    {
+        var found = new Dictionary<string, string>();
+        foreach (var (label, print) in speakers)
+            if (print is not null && !SpeakerLabels.IsName(label) && Match(print, saved) is { } name) found[label] = name;
+        return found;
     }
 
     /// <summary>Give every <paramref name="generic"/> segment the label of the voice heard most during it.</summary>

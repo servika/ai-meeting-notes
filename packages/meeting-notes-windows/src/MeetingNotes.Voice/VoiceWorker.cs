@@ -7,7 +7,7 @@ using SherpaOnnx;
 namespace MeetingNotes.Voice;
 
 /// <summary>
-/// The other end of <see cref="SpeakerRecognizer"/>: <c>speakers|print wav segmentation-model
+/// The other end of <see cref="SpeakerRecognizer"/>: <c>speakers|prints wav segmentation-model
 /// voice-model [parts]</c>. The answer is one line on stdout, progress goes to stderr.
 /// </summary>
 public static class VoiceWorker
@@ -22,8 +22,8 @@ public static class VoiceWorker
         ExitWithParent();
         try
         {
-            var result = args is ["print", _, _, _, var parts]
-                ? JsonSerializer.Serialize(Print(WavSamples.Read(args[1]), args[3], parts))
+            var result = args is ["prints", _, _, _, var parts]
+                ? JsonSerializer.Serialize(Prints(WavSamples.Read(args[1]), args[3], parts))
                 : JsonSerializer.Serialize(Speakers(WavSamples.Read(args[1]), args[2], args[3]));
             Console.Out.WriteLine();   // the engine may have left a line open
             Console.Out.WriteLine(SpeakerRecognizer.ResultPrefix + result);
@@ -70,11 +70,13 @@ public static class VoiceWorker
         return new(spans, prints);
     }
 
-    public static float[]? Print(float[] samples, string voiceModel, string parts)
+    /// <param name="parts">"start-end,start-end;start-end": the parts of each voice.</param>
+    public static List<float[]?> Prints(float[] samples, string voiceModel, string parts)
     {
         using var voices = Extractor(voiceModel);
-        return Print(voices, samples, parts.Split(',').Select(p => p.Split('-'))
-            .Select(p => (double.Parse(p[0], CultureInfo.InvariantCulture), double.Parse(p[1], CultureInfo.InvariantCulture))));
+        return parts.Split(';').Select(voice => Print(voices, samples, voice.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('-'))
+            .Select(p => (double.Parse(p[0], CultureInfo.InvariantCulture), double.Parse(p[1], CultureInfo.InvariantCulture))))).ToList();
     }
 
     /// <summary>One voice from its longest parts. Parts unlike the rest (someone else cut in) are left out.</summary>

@@ -50,27 +50,49 @@ public partial class MainWindow
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 2), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
             row.Children.Add(new TextBlock { Text = voice.Name, MinWidth = 160, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(VoiceButton("Forget", "Forget the voice of " + voice.Name, () => _voices.Forget(voice.Name)));
+            row.Children.Add(VoiceButton("Rename", "Rename " + voice.Name, () => RenameVoice(voice.Name)));
+            row.Children.Add(VoiceButton("Forget", "Forget the voice of " + voice.Name, () => { _voices.Forget(voice.Name); return null; }));
             VoicesPanel.Children.Add(row);
         }
         if (voices.Count > 1) VoicesPanel.Children.Add(VoiceButton("Forget all voices", "Forget all voices", () =>
         {
             if (MessageBox.Show($"Forget all {voices.Count} voices?", "Voices", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
                 _voices.ForgetAll();
+            return null;
         }));
     }
 
-    private Wpf.Ui.Controls.Button VoiceButton(string text, string name, Action action)
+    private Wpf.Ui.Controls.Button VoiceButton(string text, string name, Func<string?> action)
     {
-        var button = new Wpf.Ui.Controls.Button { Content = text, FontSize = 12, Padding = new Thickness(8, 2, 8, 2) };
+        var button = new Wpf.Ui.Controls.Button { Content = text, FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 6, 0) };
         AutomationProperties.SetName(button, name);
         button.Click += (_, _) =>
         {
-            try { action(); }
-            catch (Exception ex) { DiagnosticLog.Exception("voices: forget", ex); SpeakersStatus.Text = "Couldn't change the voices: " + ex.Message; return; }
+            string? said;
+            try { said = action(); }
+            catch (Exception ex) { DiagnosticLog.Exception("voices: change", ex); said = "Couldn't change the voices: " + ex.Message; }
             ShowSpeakerSettings();
+            if (said is not null) SpeakersStatus.Text = said;
         };
         return button;
+    }
+
+    /// <summary>Rename a saved person, here and in the meetings where they are a speaker. Returns what to tell the user.</summary>
+    private string? RenameVoice(string from)
+    {
+        // The meeting being processed would bring the old name back.
+        if (IsBusy) return "Finish the current recording or processing first.";
+        if (ShowInputDialog("Rename person", "New name:", from) is not { } typed) return null;
+        var to = SpeakerLabels.Clean(typed);
+        if (to.Length == 0) return "That can't be used as a name.";
+        if (to == from) return null;
+        if (_voices.Load().Any(v => v.Name != from && v.Name.Equals(to, StringComparison.OrdinalIgnoreCase))
+            && MessageBox.Show($"{to} is already remembered. Are they the same person? Their voices will be joined.",
+                "Rename person", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return null;
+        _voices.Rename(from, to);
+        var meetings = HasNotesFolder ? new MeetingStore(MeetingsDir).RenameSpeaker(from, to) : 0;
+        ReloadSelectedMeeting();
+        return $"{from} is now {to}" + (meetings > 0 ? $", in {meetings} meeting{(meetings == 1 ? "" : "s")} too." : ".");
     }
 
     private async void OnDownloadSpeakerModels(object sender, RoutedEventArgs e)
@@ -128,26 +150,112 @@ public partial class MainWindow
     private async Task RememberVoicesAsync(string track, string transcript, Dictionary<string, List<string>> labelsByName)
     {
         var (learned, failed) = (new List<string>(), new List<string>());
-        foreach (var (name, labels) in labelsByName)
+        var names = labelsByName.Keys.ToList();
+        StatusText.Text = $"Remembering the voice of {string.Join(", ", names)}…";
+        try
         {
-            StatusText.Text = $"Remembering the voice of {name}…";
-            try
+            var prints = await NewSpeakerRecognizer().PrintsAsync(track,
+                names.Select(n => labelsByName[n].SelectMany(l => SpeakerLabels.Samples(transcript, l)).ToList()).ToList());
+            if (RememberVoicesCheck.IsChecked != true) return;   // switched off meanwhile
+            foreach (var (name, print) in names.Zip(prints))
             {
-                var parts = labels.SelectMany(l => SpeakerLabels.Samples(transcript, l)).ToList();
-                if (await NewSpeakerRecognizer().PrintAsync(track, parts) is not { } print) { failed.Add(name); continue; }
-                if (RememberVoicesCheck.IsChecked != true) return;   // switched off meanwhile
+                if (print is null) { failed.Add(name); continue; }
                 _voices.Remember(name, print);
                 learned.Add(name);
             }
-            catch (Exception ex)
-            {
-                DiagnosticLog.Exception("voices: remember", ex);
-                failed.Add(name);
-            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Exception("voices: remember", ex);
+            failed = names.Except(learned).ToList();
         }
         ShowSpeakerSettings();
         StatusText.Text = (learned.Count > 0 ? $"Voices remembered: {string.Join(", ", learned)}. " : "")
             + (failed.Count > 0 ? $"⚠ Couldn't learn the voice of {string.Join(", ", failed)} - too little clear speech." : "");
+    }
+
+    // ---- suggestions: "Them 1 sounds like Olena" ----
+
+    private readonly SpeakerSuggestions _suggestions = new(Path.Combine(DataFolder, "speaker-suggestions.json"));
+    private CancellationTokenSource _compareCts = new();
+    private string _comparing = "";   // the meeting whose voices are being compared
+
+    /// <summary>
+    /// Show who the unnamed speakers may be. A meeting that hasn't been compared with the voices
+    /// known by now (an older one, or a person was added since) is compared in the background.
+    /// </summary>
+    private void ShowSuggestions(Meeting m, string content)
+    {
+        SuggestionsPanel.Children.Clear();
+        var key = SpeakerSuggestions.Key(m);
+        if (_comparing != key) _compareCts.Cancel();
+        if (SpeakersCheck.IsChecked != true || RememberVoicesCheck.IsChecked != true || IsBeingWorkedOn(m)) return;
+        var transcript = NoteFormat.ExistingTranscript(content);
+        var voices = _voices.Load();
+        if (voices.Count == 0) return;
+        foreach (var (label, name) in _suggestions.Open(key, transcript, voices)) AddSuggestion(m, key, label, name);
+        if (_comparing != key && !_suggestions.IsChecked(key, voices)) _ = CompareVoicesAsync(m, key, transcript, voices);
+    }
+
+    private async Task CompareVoicesAsync(Meeting m, string key, string transcript, List<SavedVoice> voices)
+    {
+        // Only numbered speakers: a plain "Them" can be several people whose voices were never split.
+        var labels = SpeakerLabels.Others(transcript).Where(l => !SpeakerLabels.IsName(l) && char.IsAsciiDigit(l[^1])).ToList();
+        if (labels.Count == 0 || IsBusy || !SpeakerModels.Installed(DataFolder)
+            || AudioRetention.FindTracks(m.Root, m.AudioBase).System is not { } track) return;
+        _compareCts = new();
+        var ct = _compareCts.Token;
+        _comparing = key;
+        var found = false;
+        try
+        {
+            await Task.Delay(700, ct);   // just passing by in the list
+            var prints = await NewSpeakerRecognizer().PrintsAsync(track, labels.Select(l => SpeakerLabels.Samples(transcript, l)).ToList(), ct);
+            _suggestions.Set(key, SpeakerVoices.Suggest(labels.Zip(prints), voices), voices, relabeled: false);
+            found = true;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { DiagnosticLog.Exception("speakers: compare", ex); }
+        finally { if (_comparing == key) _comparing = ""; }
+        if (found && _current is { } shown && SpeakerSuggestions.Key(shown) == key && File.Exists(shown.Path))
+            ShowSuggestions(shown, File.ReadAllText(shown.Path));
+    }
+
+    private void AddSuggestion(Meeting m, string key, string label, string name)
+    {
+        var text = new TextBlock { Text = $"{label} sounds like {name}. Is it them?", FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var yes = new Wpf.Ui.Controls.Button { Content = "Yes", Appearance = Wpf.Ui.Controls.ControlAppearance.Primary, Margin = new Thickness(8, 0, 0, 0) };
+        var no = new Wpf.Ui.Controls.Button { Content = "No", Margin = new Thickness(6, 0, 0, 0) };
+        AutomationProperties.SetName(yes, $"{label} is {name}");
+        AutomationProperties.SetName(no, $"{label} is not {name}");
+        yes.Click += (_, _) =>
+        {
+            try
+            {
+                var path = new MeetingStore(m.Root).CurrentPath(m.AudioBase, m.Title);
+                MeetingStore.SaveSpeakers(path, new Dictionary<string, string> { [label] = name }, MeetingStore.ReadSpeakerCount(path));
+                StatusText.Text = $"{label} is now {name}.";
+                ReloadSelectedMeeting();
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Exception("speakers: accept", ex);
+                StatusText.Text = "Couldn't save the name: " + ex.Message;
+            }
+        };
+        no.Click += (_, _) => { _suggestions.Reject(key, label, name); ReloadSelectedMeeting(); };
+
+        var row = new DockPanel();
+        DockPanel.SetDock(no, Dock.Right);
+        DockPanel.SetDock(yes, Dock.Right);
+        row.Children.Add(no);
+        row.Children.Add(yes);
+        row.Children.Add(text);
+        SuggestionsPanel.Children.Add(new Border
+        {
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x1E, 0x3C, 0x78, 0xDC)),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 8), Child = row,
+        });
     }
 
     private (Dictionary<string, string> Names, Dictionary<string, List<string>> Remember, int Count)? ShowSpeakersDialog(

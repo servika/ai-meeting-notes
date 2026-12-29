@@ -113,7 +113,7 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
-    public void Speakers_are_told_apart_named_and_recognized_in_the_next_meeting()
+    public void Speakers_are_told_apart_named_and_suggested_in_other_meetings()
     {
         Configure();
         foreach (var title in new[] { "First talk", "Second talk" })
@@ -123,6 +123,7 @@ public sealed class AppTests : IDisposable
             File.WriteAllText(Path.Combine(Meetings, title + ".md"),
                 $"---\ntype: meeting\ndate: 2026-12-0{(title[0] == 'F' ? 2 : 1)} 10-00-00\naudio: recordings/{title}\nduration: 55\napp_version: 0.21.0\n---\n\n# {title}\n\n## Transcript\n\n_(no speech detected)_\n\n## Audio\n\n");
         }
+        File.Copy(Environment.GetEnvironmentVariable("MN_TALK")!, Path.Combine(Meetings, "recordings", "Older talk.system.wav"));
         string Note(string title) => File.ReadAllText(Path.Combine(Meetings, title + ".md"));
 
         using var app = new AppDriver(Exe);
@@ -163,15 +164,37 @@ public sealed class AppTests : IDisposable
         Assert.Contains("  - Olena", Note("First talk"));
         Assert.DoesNotContain("Olena", File.ReadAllText(Path.Combine(DataDir, "voices.dat")));   // encrypted
 
+        File.WriteAllText(Path.Combine(Meetings, "Older talk.md"), Note("First talk").Replace("First talk", "Older talk")
+            .Replace("**Olena:**", "**Them 1:**").Replace("  - Olena\n", "").Replace("people:\n", "").Replace("2026-12-02", "2026-11-01")
+            .Replace("Olena", "Them 1"));
+
         Process("Second talk");
-        Assert.Contains("**Olena:**", Note("Second talk"));   // the same person, by voice alone
-        Assert.Contains("**Them 1:**", Note("Second talk"));  // the other one is still unknown
+        Assert.DoesNotContain("Olena", Note("Second talk"));   // only suggested, by voice alone
+        app.Named("Them 1 is Olena", ControlType.Button);
+        Shot("speaker suggestion");
+        app.ClickNamed("Them 1 is Olena");
+        Until("the name", () => Note("Second talk").Contains("**Olena:**") && Note("Second talk").Contains("  - Olena"));
+        Assert.Contains("**Them 2:**", Note("Second talk"));   // the other one is still unknown
         app.Tab("Transcript");
-        Shot("recognized speaker");
+        Shot("named speaker");
+
+        // A meeting split before anybody was known is compared when it's opened.
+        app.Get("MeetingList").FindFirstDescendant(c => c.ByName("Older talk"))!.Click();
+        WaitFor("the older meeting's suggestion", () => app.Main?.FindFirstDescendant(c => c.ByName("Them 1 is not Olena")), 60);
+        app.ClickNamed("Them 1 is not Olena");
+        Until("the suggestion to go", () => app.Main?.FindFirstDescendant(c => c.ByName("Them 1 is not Olena")) is null);
+        Assert.DoesNotContain("Olena", Note("Older talk"));
 
         OpenSettings(app);
         app.Expand("AdvancedExpander");
-        app.ClickNamed("Forget the voice of Olena");
+        app.Named("Rename Olena", ControlType.Button).Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+        Shot("settings voices");
+        app.ClickNamed("Rename Olena");
+        app.DialogInput("Rename person").Patterns.Value.Pattern.SetValue("Olha");
+        app.ClickNamed("OK");
+        Until("the new name everywhere", () => new[] { "First talk", "Second talk" }.All(t =>
+            Note(t).Contains("**Olha:**") && Note(t).Contains("  - Olha") && !Note(t).Contains("Olena")));
+        app.ClickNamed("Forget the voice of Olha");
         Until("the voice to be gone", () => !File.Exists(Path.Combine(DataDir, "voices.dat")));
     }
 

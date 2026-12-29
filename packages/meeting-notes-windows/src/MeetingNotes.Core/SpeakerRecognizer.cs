@@ -26,12 +26,17 @@ public sealed class SpeakerRecognizer(
         return SpeakerVoices.Tidy(JsonSerializer.Deserialize<VoiceAnalysis>(json) ?? VoiceAnalysis.Empty, people);
     }
 
-    /// <summary>What the voice in these parts of the recording sounds like; null when there's too little of it.</summary>
-    public async Task<float[]?> PrintAsync(string track, IReadOnlyList<(double Start, double End)> parts, CancellationToken ct = default)
+    /// <summary>
+    /// What each voice sounds like, given the parts of the recording where it speaks; null for one
+    /// that there's too little of.
+    /// </summary>
+    public async Task<List<float[]?>> PrintsAsync(
+        string track, IReadOnlyList<IReadOnlyList<(double Start, double End)>> voices, CancellationToken ct = default)
     {
-        if (parts.Count == 0) return null;
-        var list = string.Join(',', parts.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Start:0.##}-{p.End:0.##}")));
-        return JsonSerializer.Deserialize<float[]?>(await RunAsync(track, "print", [list], null, ct));
+        if (voices.All(v => v.Count == 0)) return voices.Select(_ => (float[]?)null).ToList();
+        var list = string.Join(';', voices.Select(parts =>
+            string.Join(',', parts.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Start:0.##}-{p.End:0.##}")))));
+        return JsonSerializer.Deserialize<List<float[]?>>(await RunAsync(track, "prints", [list], null, ct)) ?? [];
     }
 
     private async Task<string> RunAsync(string track, string task, string[] more, IProgress<double>? progress, CancellationToken ct)

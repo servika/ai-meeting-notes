@@ -51,9 +51,14 @@ public class SpeakerFlowTests : VaultFixture
     }
 
     [Fact]
-    public async Task A_remembered_voice_is_named_and_listed_as_a_participant()
+    public async Task A_remembered_voice_is_suggested_and_named_only_after_a_yes()
     {
-        var (note, _, _) = await ProcessAsync(Engine(TwoPeople), new SavedVoice("Olena", [0.1f, 1]));
+        var (note, result, _) = await ProcessAsync(Engine(TwoPeople), new SavedVoice("Olena", [0.1f, 1]));
+        Assert.DoesNotContain("Olena", note);
+        Assert.Equal([new("Them 2", "Olena")], result.Suggested!);
+
+        MeetingStore.SaveSpeakers(NotePath, result.Suggested!, 0);
+        note = await File.ReadAllTextAsync(NotePath);
         Assert.Contains("[0:11] **Olena:** The report", note);
         Assert.Contains("[0:00] **Them 1:** Let us begin", note);
         Assert.Equal(["Olena"], NoteFormat.People(note));
@@ -120,7 +125,7 @@ public class SpeakerFlowTests : VaultFixture
         var first = found.Spans[0].Speaker;
         var parts = string.Join(',', found.Spans.Where(s => s.Speaker == first)
             .Select(s => FormattableString.Invariant($"{s.Start}-{s.End}")));
-        var saved = new SavedVoice("Olena", VoiceWorker.Print(samples, voice, parts)!);
+        var saved = new SavedVoice("Olena", VoiceWorker.Prints(samples, voice, parts + ";0-0.5")[0]!);
         Assert.Equal("Olena", SpeakerVoices.Match(found.Prints[first], [saved]));
         Assert.Null(SpeakerVoices.Match(found.Prints.Single(p => p.Key != first).Value, [saved]));
     }

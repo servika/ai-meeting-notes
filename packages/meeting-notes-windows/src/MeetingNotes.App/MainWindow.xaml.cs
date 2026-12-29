@@ -510,6 +510,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             var result = await Task.Run(() => pipeline.ProcessAsync(
                 systemWav, micWav, title, date, audioBase, duration, 0, opts, ct, progress), ct);
 
+            _suggestions.Set(store.Root + "|" + audioBase, result.Suggested ?? new Dictionary<string, string>(), opts.Voices, relabeled: true);
+
             // Audio retention: compress or delete after successful transcription,
             // then rewrite the note's audio embeds to match - the pipeline wrote the
             // note with .wav links before the final extension was known. Only for a new
@@ -531,6 +533,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             else if (policy == "delete") msg += " Audio removed.";
             if (transcriber.GpuProblem is not null) msg += "  ⚠ The graphics card couldn't be used, so the processor did the work.";
             if (result.SpeakerProblem is not null) msg += "  ⚠ Speakers weren't told apart: " + result.SpeakerProblem;
+            if (result.Suggested is { Count: > 0 }) msg += " Some speakers sound familiar - see the meeting.";
             if (micWarning is not null) msg += "  ⚠ " + micWarning;
             DiagnosticLog.Write($"pipeline: done → {result.NotePath}"
                 + (result.SummaryWarning is null ? "" : $" ({result.SummaryWarning})"));
