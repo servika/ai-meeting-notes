@@ -33,6 +33,13 @@ Known differences:
 
 ## Windows app (active)
 
+- **Graphics card transcription: check on real cards** (experimental since Windows 0.20.0).
+  CI has no graphics card; it only runs our Vulkan build on a software one. Collect
+  **Copy report** texts from NVIDIA, AMD and Intel laptops, then correct the cost factors in
+  `SpeedTest.cs` (they come from one Mac) and decide whether to switch it on by default.
+  `KHR_coopmat` is disabled because Mesa's software driver gave wrong words with it; AMD and
+  Intel cards may be faster with it, so try it again on real ones.
+
 A native Windows port in a new package `packages/meeting-notes-windows/`, leaving
 the macOS app untouched. Full step-by-step plan: **[WINDOWS-PLAN.md](WINDOWS-PLAN.md)**.
 

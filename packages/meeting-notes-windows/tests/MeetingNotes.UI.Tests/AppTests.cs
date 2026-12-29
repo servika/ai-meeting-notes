@@ -32,6 +32,7 @@ public sealed class AppTests : IDisposable
             Vault = _vault, MeetingsSubfolder = "Meetings", Language = "English",
             Model = Environment.GetEnvironmentVariable("MN_MODEL"),
             Engine = 1, OllamaModel = "qwen2.5:7b", DiagnosticLog = true,
+            UseGpu = true, GpuVerified = true,   // the runner has no card: every transcript here also proves the fallback
         }));
     }
 
@@ -83,6 +84,32 @@ public sealed class AppTests : IDisposable
             app.Type("ClaudeKeyBox", "");
             Until("the missing-key note", () => app.Shows("Add your Claude API key"));
         }
+    }
+
+    [Fact]
+    public void Testing_the_pc_recommends_models_that_can_be_applied()
+    {
+        Configure();
+        using var app = new AppDriver(Exe);
+        OpenSettings(app);
+        app.Get("SpeedTestButton").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+        app.Click("SpeedTestButton");
+        Until("the test to start", () => app.Get("SpeedTestButton").Name == "Stop test");
+        WaitFor("the advice", () => app.Find("SpeedApplyButton"), 420);
+        Shot("speed test");
+        var advice = app.Get("SpeedText").Name;
+        // The runner has no graphics card, and Ollama is ours: 100 tokens in 5 seconds.
+        Assert.Contains("on the processor - an hour's meeting takes about", advice);
+        Assert.Contains("qwen2.5:7b writes 20 tokens a second here", advice);
+        Assert.Contains("The graphics card can't be used for speech", advice);
+
+        app.Click("SpeedApplyButton");
+        Until("the advice to be saved", () => File.ReadAllText(SettingsPath).Contains("\"UseGpu\":false"));
+        app.Click("SpeedReportButton");
+        Until("the report to be copied", () => app.Get("SpeedReportButton").Name == "Copied");
+        app.Expand("AdvancedExpander");
+        Assert.False(app.Get("GpuCheck").IsEnabled);   // the test couldn't confirm a card
+        Assert.Contains("\"GpuVerified\":false", File.ReadAllText(SettingsPath));
     }
 
     [Fact]

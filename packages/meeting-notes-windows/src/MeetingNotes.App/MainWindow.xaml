@@ -581,6 +581,15 @@
                                             <ComboBoxItem Content="Delete audio" />
                                         </ComboBox>
                                         <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Applies to new recordings and imports. Re-generating never changes the audio." />
+                                        <TextBlock Text="Models for this PC" FontSize="14" FontWeight="SemiBold" Margin="0,20,0,2" />
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Times speech recognition on this PC, with and without the graphics card, and picks the models that suit it. Takes a few minutes and downloads 142 MB, removed afterwards." />
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <ui:Button x:Name="SpeedTestButton" Content="Test this PC" Click="OnSpeedTest" />
+                                            <ui:Button x:Name="SpeedApplyButton" Content="Use these models" Appearance="Primary" Margin="6,0,0,0" Visibility="Collapsed" Click="OnApplySpeedAdvice" />
+                                            <ui:Button x:Name="SpeedReportButton" Content="Copy report" Margin="6,0,0,0" Visibility="Collapsed" ToolTip="Hardware and speeds only, nothing about your meetings" Click="OnCopySpeedReport" />
+                                        </StackPanel>
+                                        <ProgressBar x:Name="SpeedProgress" Height="4" Minimum="0" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed" />
+                                        <TextBlock x:Name="SpeedText" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
                                         <TextBlock Text="Transcription" FontSize="14" FontWeight="SemiBold" Margin="0,20,0,2" />
                                         <TextBlock x:Name="TranscribeNote" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" Foreground="#FF8C00" />
                                         <TextBlock Text="Speech model" Margin="0,4,0,2" />
@@ -650,6 +659,8 @@
                                                     <ComboBoxItem Content="Light" />
                                                     <ComboBoxItem Content="Dark" />
                                                 </ComboBox>
+                                                <CheckBox x:Name="GpuCheck" Content="Transcribe on the graphics card (experimental)" Margin="0,16,0,0" />
+                                                <TextBlock x:Name="GpuNote" FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Much faster on a PC with a good NVIDIA, AMD or Intel card. Available once Test this PC has seen your card recognize speech correctly. If the card fails, the processor takes over. Summaries aren't affected: Ollama uses the card by itself." />
                                                 <CheckBox x:Name="SmartSearchCheck" Content="Smart search (experimental)" Margin="0,16,0,0" Checked="OnSmartSearchToggled" Unchecked="OnSmartSearchToggled" />
                                                 <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Finds meetings by meaning, not just by words: &quot;budget cuts&quot; also finds the meeting where you reduced marketing spend, in any language. Uses a small model in Ollama on this PC (about 300 MB of memory, only while reading or searching). Meetings are read once in the background, with pauses, and never while recording or processing." />
                                                 <StackPanel x:Name="SmartSearchPanel" Visibility="Collapsed" Margin="28,4,0,0">

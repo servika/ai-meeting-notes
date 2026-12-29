@@ -46,6 +46,16 @@ public sealed class ProcessingEstimate(string ratesPath)
         catch { /* best effort - only the estimate suffers */ }
     }
 
+    /// <summary>Start from a measured rate instead of a guess, unless real runs already taught a better one.</summary>
+    public void Seed(string model, double rate)
+    {
+        if (Learned(model) is null) Record(100, model, 100 * rate);
+    }
+
+    /// <summary>The rate real runs taught, or null before the first one.</summary>
+    public double? Learned(string model) =>
+        Load().TryGetValue(model, out var rate) && rate > 0 ? rate : null;
+
     /// <summary>Processing seconds per second of audio.</summary>
     public double Rate(string model)
     {

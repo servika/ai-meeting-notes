@@ -41,6 +41,14 @@ The app needs `whisper-cli.exe` and a ggml model (`.bin`):
 - **whisper-cli.exe** - bundle it once with `pwsh ./scripts/setup-whisper.ps1`
   (downloads the latest whisper.cpp Windows binary into `src/MeetingNotes.App/vendor/`,
   copied next to the app on build and auto-resolved).
+- **Graphics card build (optional)** - `pwsh ./scripts/build-whisper-gpu.ps1` compiles the
+  same whisper.cpp version with Vulkan into `vendor/gpu/` (needs Visual Studio's C++ tools;
+  installs the Vulkan SDK). Used when **Transcribe on the graphics card** is on; any failure
+  falls back to the processor build. It carries one small patch, which prefers a dedicated
+  card over built-in graphics.
+
+**Settings → Test this PC** times both builds on `speed-test.wav` with the `base` model and
+recommends models (`SpeedTest.cs`). Its **Copy report** text is what to ask testers for.
 
 ## Troubleshooting
 

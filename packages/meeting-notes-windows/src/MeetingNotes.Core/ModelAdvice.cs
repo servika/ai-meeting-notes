@@ -8,13 +8,21 @@ public static class ModelAdvice
         (int)Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1_073_741_824.0);
 
     /// <summary>
-    /// Never suggests full large-v3, unlike macOS: the whisper-cli we bundle runs on
-    /// the CPU here, where that model takes much longer than the meeting did.
+    /// A guess from memory alone, before this PC was tested (<see cref="SpeedTest"/>). Never
+    /// suggests full large-v3, unlike macOS: on a processor it takes much longer than the meeting did.
     /// </summary>
     public static string Whisper(int ramGB) => ramGB >= 12 ? "large-v3-turbo" : "small";
 
     public static string Ollama(int ramGB) =>
         ramGB >= 48 ? "qwen2.5:32b" : ramGB >= 24 ? "qwen2.5:14b" : ramGB >= 12 ? "qwen2.5:7b" : "qwen2.5:3b";
+
+    /// <summary>
+    /// The summary model for a PC whose graphics memory is known. Ollama is fast only while the
+    /// model and the transcript fit there; without a graphics card anything over 7b crawls.
+    /// </summary>
+    public static string Ollama(int ramGB, double vramGB) =>
+        vramGB >= 30 ? "qwen2.5:32b" : vramGB >= 11.5 ? "qwen2.5:14b" : vramGB >= 5.5 ? "qwen2.5:7b"
+        : vramGB >= PcInfo.DedicatedGB ? "qwen2.5:3b" : Ollama(Math.Min(ramGB, 12));
 
     /// <summary>Local summary models offered for download, the recommended one first.</summary>
     public static IReadOnlyList<string> OllamaSuggestions(int ramGB) =>

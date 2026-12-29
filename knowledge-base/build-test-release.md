@@ -2,7 +2,7 @@
 
 **Answers:** how do I build/test/release each app, update the website, and read CI?
 
-_Last verified: 2026-12-29 (commit `ed12ae6`; macOS 0.50.0, Windows 0.19.0). Commands
+_Last verified: 2026-12-29 (commit `ed12ae6`; macOS 0.50.0, Windows 0.20.0). Commands
 and action versions drift - if one fails, check the scripts in
 `packages/*/scripts/` and `.github/workflows/` over this doc, and fix the doc._
 
@@ -51,6 +51,7 @@ The dev machine is macOS, but the Windows app can be **compiled** (not run) ther
   (see `WaveformTrimControl.cs`).
 - The app itself runs only on Windows. CI (`windows-app.yml`, job `ui`) drives it there:
   settings, recording from a virtual sound card, transcription, and updating from 0.11.0.
+  whisper on a graphics card is only checked on a software Vulkan driver.
   A real call, a real microphone, Ollama downloads and the dark theme still need a
   **real PC** - call that out, don't claim it works.
 
@@ -80,6 +81,8 @@ git tag win-v<VERSION> && git push origin win-v<VERSION>
 Inno Setup installer and publishes a Release with **`AI-Meeting-Notes-Setup-<VERSION>.exe`** and
 **`AI-Meeting-Notes-Windows-<VERSION>.zip`** (the version is in the names since 0.17.4
 and 0.17.5). The release workflow runs no tests itself.
+The Vulkan build of whisper-cli is compiled in CI and cached until its script or patch
+changes; a run without the cache takes several minutes longer.
 Windows **Authenticode signing is not yet configured** (Azure Trusted Signing
 secrets unset) → builds ship **unsigned**, SmartScreen warns on first run.
 

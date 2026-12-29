@@ -61,6 +61,7 @@ public sealed class FakeOllama : IDisposable
         {
             string body;
             if (ctx.Request.Url!.AbsolutePath == "/api/tags") body = """{"models":[{"name":"embeddinggemma:300m-qat-q4_0"},{"name":"qwen2.5:7b"}]}""";
+            else if (ctx.Request.Url.AbsolutePath == "/api/ps") body = """{"models":[{"name":"qwen2.5:7b","size":100,"size_vram":0}]}""";
             else if (ctx.Request.Url.AbsolutePath == "/api/embed") body = Embed(await JsonDocument.ParseAsync(ctx.Request.InputStream));
             else
             {
@@ -68,7 +69,7 @@ public sealed class FakeOllama : IDisposable
                 await Task.Delay(DelayMs);
                 body = JsonSerializer.Serialize(new
                 {
-                    done = true,
+                    done = true, eval_count = 100, eval_duration = 5_000_000_000,
                     response = "## Short summary\nThe team agreed on the **budget**.\n\n## Topics discussed\n### Budget\n- Approved for March\n\n## Action items\n- [ ] Send the report\n- [x] Book the room",
                 });
             }

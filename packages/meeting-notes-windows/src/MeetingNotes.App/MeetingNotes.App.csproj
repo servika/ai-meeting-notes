@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- "Test this PC": 11 seconds of a 1961 speech, public domain (whisper.cpp's samples/jfk.wav) -->
+    <Content Include="speed-test.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

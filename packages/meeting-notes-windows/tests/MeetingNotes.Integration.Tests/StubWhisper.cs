@@ -51,6 +51,15 @@ public sealed class StubWhisper
     public static StubWhisper Failing(string dir, string message = "whisper: model load failed") =>
         Create(dir, copyFrom: null, exitCode: 1, stderr: message);
 
+    /// <summary>A graphics card build that says it runs on Vulkan and recognizes <paramref name="text"/> (null = nothing).</summary>
+    public static StubWhisper OnGpu(string dir, string? text, bool cardFound = true)
+    {
+        string? json = null;
+        if (text is not null) File.WriteAllText(json = Path.Combine(dir, $"stub-gpu-{Guid.NewGuid():N}.json"), BuildJson((0, 1, text)));
+        return Create(dir, json, exitCode: 0,
+            stderr: "whisper_backend_init_gpu: " + (cardFound ? "using Vulkan0 backend" : "no GPU found"));
+    }
+
     /// <summary>
     /// The JSON whisper writes with <c>-oj</c>: segments with millisecond offsets.
     /// </summary>

@@ -1,0 +1,28 @@
+diff --git a/src/whisper.cpp b/src/whisper.cpp
+index 1675f33..bec9e09 100644
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -1324,12 +1324,23 @@ static ggml_backend_t whisper_backend_init_gpu(const whisper_context_params & pa
+         }
+     }
+ 
++    // AI Meeting Notes: laptops often list the weak built-in graphics first. Prefer a dedicated card.
++    if (params.use_gpu && params.gpu_device == 0) {
++        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
++            if (ggml_backend_dev_type(ggml_backend_dev_get(i)) == GGML_BACKEND_DEVICE_TYPE_GPU) {
++                dev = ggml_backend_dev_get(i);
++                break;
++            }
++        }
++    }
++
+     if (dev == nullptr) {
+         WHISPER_LOG_INFO("%s: no GPU found\n", __func__);
+         return nullptr;
+     }
+ 
+     WHISPER_LOG_INFO("%s: using %s backend\n", __func__, ggml_backend_dev_name(dev));
++    WHISPER_LOG_INFO("%s: gpu name = %s\n", __func__, ggml_backend_dev_description(dev));
+     ggml_backend_t result = ggml_backend_dev_init(dev, nullptr);
+     if (!result) {
+         WHISPER_LOG_ERROR("%s: failed to initialize %s backend\n", __func__, ggml_backend_dev_name(dev));

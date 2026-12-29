@@ -976,6 +976,26 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.20.0] - 2026-12-29
+
+#### Added
+- **Transcribe on the graphics card (experimental).** Works with NVIDIA, AMD and Intel
+  cards and makes the most accurate model, `large-v3`, practical on a powerful laptop. Off
+  by default, and available only after the test below has seen your card recognize speech
+  correctly; then **Use these models** or **Settings → Advanced** switches it on. On a
+  laptop with two graphics chips the stronger one is used. If the card fails or returns
+  nothing, the processor transcribes the meeting instead, and the app says so.
+- **Test this PC**, in Settings. Times speech recognition with and without the graphics
+  card, and your summary model if Ollama has it, then recommends models and says how long an
+  hour's meeting should take. **Use these models** selects them; **Copy report** copies the
+  hardware and speeds (nothing about your meetings) to send along with feedback.
+- The time an hour's meeting takes starts as an estimate from a small model. After real
+  meetings the test goes by how long those took.
+
+#### Changed
+- After the test, the summary model is recommended by the graphics card's memory, not
+  just the PC's.
+
 ### [0.19.0] - 2026-12-29
 
 #### Changed

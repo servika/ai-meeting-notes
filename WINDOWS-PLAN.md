@@ -149,7 +149,7 @@ callback moves.
 - **WASAPI loopback fidelity** is the make-or-break item - Phase 1 is
   intentionally first. If two-track sync proves fragile, fall back to a single
   mixed loopback track (lose the free You/Them split but keep capture).
-- **whisper.cpp Windows GPU**: ship CPU first; add Vulkan/CUDA builds later for
+- **whisper.cpp Windows GPU** (Vulkan shipped in 0.20.0, experimental): ship CPU first; add Vulkan/CUDA builds later for
   speed.
 - **WinUI 3 vs WPF**: if WinUI packaging fights the bundled native `whisper-cli`,
   switch the App project to WPF - Core/Audio libraries are UI-agnostic, so only
