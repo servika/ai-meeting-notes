@@ -14,6 +14,10 @@ public sealed record PipelineOptions
     public string AppVersion { get; init; } = "0.1.0";
     /// <summary>"original" keeps WAV, "compressed" → M4A, "delete" removes audio after transcription.</summary>
     public string AudioRetention { get; init; } = "original";
+    /// <summary>Tells the voices of the system track apart; null = everyone there is "Them".</summary>
+    public SpeakerRecognizer? Speakers { get; init; }
+    /// <summary>People to recognize by voice.</summary>
+    public IReadOnlyList<SavedVoice> Voices { get; init; } = [];
 }
 
 /// <summary>Live progress from the pipeline, passed to the UI via IProgress.</summary>
@@ -22,8 +26,10 @@ public sealed record PipelineProgress(double Fraction, string Status);
 /// <summary>
 /// Result of pipeline processing. <paramref name="Kept"/> says which text from an earlier
 /// run the note keeps because this run had none to replace it, and why.
+/// <paramref name="SpeakerProblem"/> says why voices weren't told apart although that was asked for.
 /// </summary>
-public sealed record PipelineResult(string NotePath, string? SummaryWarning = null, string? Kept = null);
+public sealed record PipelineResult(
+    string NotePath, string? SummaryWarning = null, string? Kept = null, string? SpeakerProblem = null);
 
 /// <summary>
 /// Headless processing pipeline: takes the two captured tracks and produces the
@@ -43,7 +49,7 @@ public sealed class MeetingPipeline(
         var transcript = "";
         var summary = "";
         var summaryModel = "";
-        string? summaryWarning = null;
+        string? summaryWarning = null, speakerProblem = null;
 
         // Stop before doing any work if the user already hit Stop; the stages that
         // shell out check the token themselves, but the cheap ones would otherwise
@@ -65,6 +71,8 @@ public sealed class MeetingPipeline(
         // What a previous run wrote. If this run's summary fails, it stays - along with
         // the model credited for it - instead of being replaced with nothing.
         var previous = MeetingStore.ReadSummary(startPath);
+        var previousTranscript = MeetingStore.ReadTranscript(startPath).Transcript;
+        if (speakerCount == 0) speakerCount = MeetingStore.ReadSpeakerCount(startPath);
         // Link the tracks that exist: re-generating a compressed meeting must not
         // point its note back at .wav files that are gone.
         var audioExt = AudioRetention.LinkExtension(systemWav, micWav);
@@ -86,7 +94,8 @@ public sealed class MeetingPipeline(
 
             progress?.Report(new(0.85, "Merging tracks…"));
             segments = Transcriber.RemoveCrossTrackEchoes(segments);
-            transcript = Transcriber.DiarizedMarkdown(segments);
+            // Names the user gave stay even if the voices can't be told apart this time.
+            transcript = Transcriber.DiarizedMarkdown(SpeakerVoices.KeepNames(segments, otherLabel, previousTranscript));
 
             // Save the note with transcript before attempting summarization so
             // data is never lost if the LLM call fails or times out.
@@ -95,6 +104,32 @@ public sealed class MeetingPipeline(
                 progress?.Report(new(0.87, "Saving transcript…"));
                 store.WriteNoteAt(NotePath(), date, audioBase, durationSeconds, speakerCount,
                     previous.Summary, transcript, opts.AppVersion, audioExt, previous.Model, model);
+            }
+
+            // After the save: this takes minutes, and the text is already worth keeping.
+            if (opts.Speakers is not null && segments.Any(s => s.Speaker == otherLabel) && File.Exists(systemWav))
+            {
+                const string status = "Recognizing speakers…";
+                progress?.Report(new(0.87, status));
+                try
+                {
+                    var voices = await opts.Speakers.AnalyzeAsync(systemWav, speakerCount, Part(progress, 0.87, 0.90, status), ct);
+                    if (voices.Spans.Count > 0)
+                    {
+                        var labels = SpeakerVoices.Labels(voices, otherLabel, previousTranscript, opts.Voices);
+                        transcript = Transcriber.DiarizedMarkdown(SpeakerVoices.Relabel(segments, otherLabel, voices.Spans, labels));
+                        store.WriteNoteAt(NotePath(), date, audioBase, durationSeconds, speakerCount,
+                            previous.Summary, transcript, opts.AppVersion, audioExt, previous.Model, model);
+                        MeetingStore.AddPeople(NotePath(), labels.Values.Where(SpeakerLabels.IsName));
+                        people = MeetingStore.ReadPeople(NotePath());
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    DiagnosticLog.Exception("speakers", ex);
+                    speakerProblem = ex.Message;
+                }
             }
 
             if (opts.Summarize && opts.Engine is not null && transcript.Length > 0)
@@ -148,7 +183,7 @@ public sealed class MeetingPipeline(
         var path = store.WriteNoteAt(
             NotePath(), date, audioBase, durationSeconds, speakerCount,
             summary, transcript, opts.AppVersion, audioExt, summaryModel, model);
-        return new PipelineResult(path, summaryWarning, kept);
+        return new PipelineResult(path, summaryWarning, kept, speakerProblem);
     }
 
     /// <summary>One track's 0…1 progress as its share of the whole run.</summary>

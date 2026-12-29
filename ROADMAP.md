@@ -24,8 +24,9 @@ real microphone, Ollama downloads, and the dark theme.
 
 Known differences:
 
-- **Windows: recognize speakers** (experimental on macOS). Port `Diarizer`; needs the
-  sherpa-onnx Windows binary plus its two ONNX models.
+- **macOS: name speakers and remember voices** (Windows 0.21.0 has both). macOS runs the
+  sherpa-onnx command-line tool, which gives no voice prints; it needs the library.
+  Until then, re-generating on macOS a note with named speakers numbers them again.
 - **Windows: Parakeet engine** (experimental on macOS). Needs our `parakeet-json`
   helper built for Windows in CI.
 - **Calendar check for detected meetings** (macOS only) - on hold with the rest of

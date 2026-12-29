@@ -44,6 +44,10 @@ public sealed record AppSettings
     /// used: a faulty driver can produce sensible-looking but wrong words, which nothing later catches.
     /// </summary>
     public bool GpuVerified { get; init; }
+    /// <summary>Experimental: tell the other participants apart by voice.</summary>
+    public bool RecognizeSpeakers { get; init; }
+    /// <summary>Remember the voices of people the user names. A separate choice: it's biometric data.</summary>
+    public bool RememberVoices { get; init; }
     public List<string>? CollapsedFolders { get; init; }
     public string VocabularyHint { get; init; } = "";
     public Dictionary<string, string>? ModelByLanguage { get; init; }

@@ -96,8 +96,9 @@ public static partial class NoteView
     [GeneratedRegex(@"^#{1,6}\s+(.+)$")] private static partial Regex HeadingPattern();
     [GeneratedRegex(@"^[-*] \[([ xX])\]\s*(.*)$")] private static partial Regex TodoPattern();
     [GeneratedRegex(@"^(\d+)[.)] (.*)$")] private static partial Regex NumberedPattern();
-    // "[1:02:03] **You:** text" - the time and the speaker are each optional.
-    [GeneratedRegex(@"^(?:\[(?<time>\d+(?::\d{2})+)\]\s*)?(?:\*\*(?<who>You|Them(?: \d+)?|Speaker(?: \d+)?):\*\*\s*)?(?<text>.*)$")]
+    // "[1:02:03] **You:** text" - the time and the speaker are each optional. A name the user
+    // gave counts only after a time, so other bold text isn't taken for one.
+    [GeneratedRegex(@"^(?:\[(?<time>\d+(?::\d{2})+)\]\s*(?:\*\*(?<who>[^*:]+):\*\*\s*)?|\*\*(?<who>You|Them(?: \d+)?|Speaker(?: \d+)?):\*\*\s*)?(?<text>.*)$")]
     private static partial Regex SpeechPattern();
     // Only http(s) links become clickable: the text comes from a model.
     [GeneratedRegex(@"`(?<code>[^`]+)`|\*\*(?<bold>[^*]+)\*\*|(?<![\w*])\*(?<italic>[^\s*](?:[^*]*[^\s*])?)\*(?![\w*])|\[(?<label>[^\]]+)\]\((?<url>https?://[^)\s]+)\)")]

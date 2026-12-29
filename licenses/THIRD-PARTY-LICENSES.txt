@@ -43,14 +43,21 @@ Each of the above is licensed under the MIT License, the text of which is:
   SOFTWARE.
 
 
-Apache-2.0 components (macOS speaker-recognition, when enabled)
---------------------------------------------------------------
+Apache-2.0 components (speaker recognition)
+-------------------------------------------
 
   sherpa-onnx                  Copyright (c) k2-fsa / Xiaomi Corporation
     https://github.com/k2-fsa/sherpa-onnx  (Apache License 2.0)
+  NVIDIA TitaNet Small         Copyright (c) NVIDIA Corporation
+    https://github.com/NVIDIA/NeMo  (Apache License 2.0)
 
-These are only present when you opt into the experimental speaker-recognition
-feature. When distributing a build that includes them, ship a copy of the Apache
+Used with them, under the MIT License above:
+
+  pyannote segmentation 3.0    Copyright (c) 2022 CNRS
+  ONNX Runtime                 Copyright (c) Microsoft Corporation
+
+The Windows app includes sherpa-onnx and ONNX Runtime; the two models are downloaded
+only when you switch speaker recognition on. On macOS all of it is optional. When distributing a build that includes them, ship a copy of the Apache
 License 2.0 (https://www.apache.org/licenses/LICENSE-2.0) and the project's NOTICE
 file alongside this file.
 

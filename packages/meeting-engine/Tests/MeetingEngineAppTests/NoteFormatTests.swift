@@ -263,4 +263,12 @@ final class ExistingSummaryBlockTests: XCTestCase {
 		let content = "---\ntype: meeting\n---\n\n# T\n\n## Summary\nBody.\n\n## Audio\n\n![[x.wav]]\n"
 		XCTAssertEqual(RecordingController.existingSummaryBlock(in: content), "## Summary\nBody.")
 	}
+
+	func testTranscriptLabelsIncludeNumberedAndNamedSpeakers() {
+		XCTAssertEqual(NoteView.speakerSplit("**Them 2:** hi", timed: false)?.0, "Them 2")
+		XCTAssertEqual(NoteView.speakerSplit("**Олена:** Добрий день", timed: true)?.0, "Олена")
+		XCTAssertEqual(NoteView.speakerSplit("**Олена:** Добрий день", timed: true)?.1, "Добрий день")
+		XCTAssertNil(NoteView.speakerSplit("**Important:** hi", timed: false))
+		XCTAssertNil(NoteView.speakerSplit("plain text", timed: true))
+	}
 }

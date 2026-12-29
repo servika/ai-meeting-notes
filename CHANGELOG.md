@@ -14,6 +14,17 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.51.0] - 2026-12-29
+
+#### Changed
+- **Recognize speakers (experimental) uses NVIDIA TitaNet Small** to tell voices apart. On
+  test calls it separated different people more clearly than the previous model. Run
+  `scripts/setup-diarization.sh` again to get it; until then the old one keeps working.
+
+#### Fixed
+- The transcript view shows `Them 1`, `Speaker 2` and people's names as speaker labels, not
+  only `You` and `Them`.
+
 ### [0.50.0] - 2026-12-29
 
 #### Added
@@ -975,6 +986,21 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.21.0] - 2026-12-29
+
+#### Added
+- **Recognize speakers (experimental).** Tells the other participants apart by voice:
+  `Them 1`, `Them 2`… instead of one `Them`. Switch it on in **Settings → Advanced**, which
+  downloads two models (46 MB). Everything runs on this PC, after the transcription.
+- **Name the speakers.** The **Speakers** button on a meeting shows who said what and takes
+  their names. A name replaces the label in the transcript and the summary, is added to the
+  participants, and stays when you re-generate. If voices were split wrongly, say how many
+  people there were and re-generate.
+- **Remember voices**, a separate switch, off by default. Tick a person when naming them and
+  they are named by themselves in later meetings. A voice print can identify somebody, so ask
+  for their consent. Prints are kept only for people you ticked, on this PC, encrypted for your
+  Windows account; **Forget** removes them.
 
 ### [0.20.0] - 2026-12-29
 

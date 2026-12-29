@@ -49,6 +49,7 @@ public sealed class MeetingStore(string meetingsFolder)
         string audioExt = "wav", string summaryModel = "", string model = "")
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (speakerCount == 0) speakerCount = ReadSpeakerCount(path);
         // The user's own notes are carried across untouched - re-read at write time,
         // so notes added while a minutes-long run was going (in the app or in
         // Obsidian) aren't overwritten by the finished note.
@@ -130,6 +131,30 @@ public sealed class MeetingStore(string meetingsFolder)
     public static List<string> ReadPeople(string path)
     {
         return File.Exists(path) ? NoteFormat.People(File.ReadAllText(path)) : [];
+    }
+
+    /// <summary>How many people besides the user there are, as the user said (<c>speakers:</c>); 0 = not said.</summary>
+    public static int ReadSpeakerCount(string path) =>
+        File.Exists(path) && int.TryParse(NoteFormat.FrontmatterValue("speakers", File.ReadAllText(path)), out var n) ? n : 0;
+
+    /// <summary>Add participants the note doesn't list yet.</summary>
+    public static void AddPeople(string path, IEnumerable<string> names)
+    {
+        var added = names.ToList();
+        if (added.Count > 0) SavePeople(path, ReadPeople(path).Concat(added));
+    }
+
+    /// <summary>
+    /// Rename speakers and set how many people there are (0 = find out). False when nothing changed.
+    /// </summary>
+    public static bool SaveSpeakers(string path, IReadOnlyDictionary<string, string> names, int count)
+    {
+        if (!File.Exists(path)) return false;
+        var content = File.ReadAllText(path);
+        var updated = NoteFormat.WithSpeakerCount(SpeakerLabels.Rename(content, names), count);
+        if (updated == content) return false;
+        File.WriteAllText(path, updated);
+        return true;
     }
 
     /// <summary>The tags the user added to the note, to carry across a re-generate.</summary>

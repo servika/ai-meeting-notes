@@ -44,6 +44,26 @@ final class DiarizerParseTests: XCTestCase {
 	}
 }
 
+final class DiarizerModelTests: XCTestCase {
+
+	func testTitaNetIsPreferredAndGetsItsOwnThreshold() throws {
+		let dir = NSTemporaryDirectory() + "diar-\(UUID().uuidString)"
+		try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(atPath: dir) }
+		func add(_ name: String) { FileManager.default.createFile(atPath: dir + "/" + name, contents: Data()) }
+
+		add("3dspeaker_campplus.onnx")
+		XCTAssertNil(Diarizer.models(in: [dir]), "needs the segmentation model too")
+		add("sherpa-onnx-pyannote-segmentation-3-0.onnx")
+		XCTAssertEqual(Diarizer.models(in: [dir])?.embedding, dir + "/3dspeaker_campplus.onnx")
+		add("nemo_en_titanet_small.onnx")
+		XCTAssertEqual(Diarizer.models(in: [dir])?.embedding, dir + "/nemo_en_titanet_small.onnx")
+
+		XCTAssertEqual(Diarizer.clusterThreshold(embeddingModel: dir + "/nemo_en_titanet_small.onnx"), 0.7)
+		XCTAssertEqual(Diarizer.clusterThreshold(embeddingModel: "/titanet/3dspeaker_campplus.onnx"), 0.5)
+	}
+}
+
 final class DiarizerRelabelTests: XCTestCase {
 
 	private func seg(_ start: Double, _ end: Double, _ speaker: String) -> TranscriptSegment {

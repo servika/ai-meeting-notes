@@ -138,6 +138,7 @@ public partial class MainWindow
         _savedPeople = string.Join(", ", NoteFormat.People(content));
         if (!keepPeople) PeopleBox.Text = _savedPeople;
         ShowPeopleChips(NoteFormat.People(content));
+        _otherSpeakers = SpeakerLabels.Others(NoteFormat.ExistingTranscript(content));
         LoadAudioPlayer(m, content);
         UpdateDetailState();
     }
@@ -157,6 +158,8 @@ public partial class MainWindow
         TrimButton.IsEnabled = !IsBusy;
         TrimButton.Visibility = hasAudio ? Visibility.Visible : Visibility.Collapsed;
         CompressButton.Visibility = _hasWav && !IsBusy ? Visibility.Visible : Visibility.Collapsed;
+        SpeakersButton.IsEnabled = !active;
+        SpeakersButton.Visibility = _otherSpeakers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DeleteButton.IsEnabled = !active;
         FolderButton.IsEnabled = !active;
         FolderButton.Content = "📁 " + (m.Folder.Length > 0 ? m.Folder : "No folder");

@@ -74,6 +74,9 @@ public sealed class AppDriver : IDisposable
         Windows().SelectMany(w => w.FindAllChildren(c => c.ByControlType(ControlType.Window)).Prepend(w))
             .FirstOrDefault(w => w.Name == title)?.FindFirstDescendant(c => c.ByControlType(ControlType.Edit)));
 
+    public AutomationElement? Dialog(string title) => Windows()
+        .SelectMany(w => w.FindAllChildren(c => c.ByControlType(ControlType.Window)).Prepend(w)).FirstOrDefault(w => w.Name == title);
+
     public AutomationElement? Find(string id) => Main?.FindFirstDescendant(c => c.ByAutomationId(id));
     public AutomationElement Get(string id) => WaitFor(id, () => Find(id));
     public bool Shows(string text) => Texts().Any(t => t.Contains(text));
@@ -90,6 +93,8 @@ public sealed class AppDriver : IDisposable
     public void Menu(string item) => Named(item, ControlType.MenuItem).AsMenuItem().Invoke();
 
     public void Click(string id) => Get(id).AsButton().Invoke();
+    public void ClickNamed(string name, AutomationElement within) =>
+        within.FindFirstDescendant(c => c.ByName(name).And(c.ByControlType(ControlType.Button))).AsButton().Invoke();
     public void ClickNamed(string name) => Named(name, ControlType.Button).AsButton().Invoke();
     public void Tab(string name) { Named(name, ControlType.TabItem).AsTabItem().Select(); Thread.Sleep(400); }
     public void Expand(string id) { Get(id).Patterns.ExpandCollapse.Pattern.Expand(); Thread.Sleep(400); }

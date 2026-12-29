@@ -109,7 +109,8 @@ identically so notes stay byte-comparable.
   default is *Short summary / Summary / Topics discussed / Action items*.
 - **`## Transcript`** - lines are `[m:ss] **Speaker:** text`. Speakers are
   **You** (your mic) and **Them** (system audio); with diarization on, the system
-  side may split into `Them 1`, `Them 2`, … An imported file (`source: import`)
+  side may split into `Them 1`, `Them 2`, … A speaker the user named has that name
+  as the label (`**Olena:**`; no `*` or `:` in it) and is listed in `people:`. An imported file (`source: import`)
   is one mixed track, so its lines are **Speaker** (`Speaker 1`, `Speaker 2`, …
   with diarization). If there's no speech: `_(no speech detected)_`.
 - **`## Audio`** - embeds the two tracks (one, under `**Recording**`, for an import) with Obsidian's `![[…]]` syntax so they

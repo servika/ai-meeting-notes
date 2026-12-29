@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MeetingNotes.Core\MeetingNotes.Core.csproj" />
+    <ProjectReference Include="..\..\src\MeetingNotes.Voice\MeetingNotes.Voice.csproj" />
   </ItemGroup>
 
 </Project>

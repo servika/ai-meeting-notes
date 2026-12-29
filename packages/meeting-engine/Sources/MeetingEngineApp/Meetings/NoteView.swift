@@ -192,12 +192,13 @@ struct NoteView: View {
 	@ViewBuilder
 	private func transcriptLine(_ line: String) -> some View {
 		let (time, afterTime) = splitTimestamp(line)
-		if let (speaker, rest) = speakerSplit(afterTime) {
+		if let (speaker, rest) = Self.speakerSplit(afterTime, timed: time != nil) {
 			HStack(alignment: .top, spacing: 10) {
 				VStack(alignment: .leading, spacing: 2) {
 					Text(speaker)
 						.font(.caption2.weight(.semibold))
 						.foregroundStyle(.white)
+						.lineLimit(1)
 						.padding(.horizontal, 7).padding(.vertical, 2)
 						.background(speaker == "You" ? brand : Color.gray, in: Capsule())
 					if let time { Text(time).font(.caption2).monospacedDigit().foregroundStyle(.secondary) }
@@ -216,12 +217,14 @@ struct NoteView: View {
 		}
 	}
 
-	private func speakerSplit(_ line: String) -> (String, String)? {
-		for s in ["You", "Them"] {
-			let p = "**\(s):**"
-			if line.hasPrefix(p) { return (s, String(line.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)) }
-		}
-		return nil
+	/// `**You:** text` → ("You", "text"); also Them 1, Speaker 2 and people's names. A name counts
+	/// only after a timestamp, so other bold text isn't taken for one. Same rule as Windows.
+	static func speakerSplit(_ line: String, timed: Bool) -> (String, String)? {
+		guard line.hasPrefix("**"), let end = line.range(of: ":**") else { return nil }
+		let who = String(line[line.index(line.startIndex, offsetBy: 2)..<end.lowerBound])
+		guard !who.isEmpty, !who.contains("*"), !who.contains(":") else { return nil }
+		guard timed || who.range(of: #"^(You|(Them|Speaker)( \d+)?)$"#, options: .regularExpression) != nil else { return nil }
+		return (who, String(line[end.upperBound...]).trimmingCharacters(in: .whitespaces))
 	}
 
 	/// Pull a leading `[m:ss]` / `[h:mm:ss]` timestamp off a transcript line.

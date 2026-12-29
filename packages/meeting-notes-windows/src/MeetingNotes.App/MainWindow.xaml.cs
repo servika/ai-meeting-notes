@@ -484,7 +484,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             var modelPath = MeetingLanguages.ModelFor(language, ModelPath, LanguageModels());
             var modelName = ModelDownloader.DisplayName(modelPath);
             var rateKey = SpeedTest.RateKey(modelName, gpuExe is not null);
-            _estimate.Begin(duration, rateKey);
+            var speakers = SpeakersCheck.IsChecked == true && SpeakerModels.Installed(DataFolder) ? NewSpeakerRecognizer() : null;
+            var totalKey = speakers is null ? rateKey : rateKey + "+speakers";
+            _estimate.Begin(duration, totalKey);
             var opts = new PipelineOptions
             {
                 Summarize = SummarizeCheck.IsChecked == true,
@@ -500,6 +502,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                     2 => "delete",
                     _ => "original",
                 },
+                Speakers = speakers,
+                Voices = RememberVoicesCheck.IsChecked == true ? _voices.Load() : [],
             };
 
             var ct = _processingCts.Token;
@@ -526,13 +530,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             else if (policy == "compressed") msg += " Audio compressed.";
             else if (policy == "delete") msg += " Audio removed.";
             if (transcriber.GpuProblem is not null) msg += "  ⚠ The graphics card couldn't be used, so the processor did the work.";
+            if (result.SpeakerProblem is not null) msg += "  ⚠ Speakers weren't told apart: " + result.SpeakerProblem;
             if (micWarning is not null) msg += "  ⚠ " + micWarning;
             DiagnosticLog.Write($"pipeline: done → {result.NotePath}"
                 + (result.SummaryWarning is null ? "" : $" ({result.SummaryWarning})"));
             StatusText.Text = msg;
             if (transcriber.GpuProblem is null)   // else the time is a mix of both devices
             {
-                _estimate.Record(duration, rateKey, (DateTime.Now - _processStart).TotalSeconds);
+                _estimate.Record(duration, totalKey, (DateTime.Now - _processStart).TotalSeconds);
                 if (duration >= 60 && transcribed is { } seconds) _transcriptionRates.Record(duration, rateKey, seconds);
             }
             ShowToast("Meeting processed", Path.GetFileNameWithoutExtension(store.CurrentPath(audioBase, title)));

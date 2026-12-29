@@ -60,6 +60,9 @@ public partial class MainWindow
         ApplyDiagnosticLogSetting();
         _trayHintShown = s.TrayHintShown;
         SmartSearchCheck.IsChecked = s.SmartSearch;
+        SpeakersCheck.IsChecked = s.RecognizeSpeakers;
+        RememberVoicesCheck.IsChecked = s.RememberVoices;
+        ShowSpeakerSettings();
         GpuCheck.IsEnabled = s.GpuVerified;
         GpuCheck.IsChecked = s.UseGpu && s.GpuVerified;
         _collapsedFolders = [.. s.CollapsedFolders ?? []];
@@ -85,6 +88,7 @@ public partial class MainWindow
             DiagnosticLog = DiagnosticLogCheck.IsChecked == true, VocabularyHint = VocabularyBox.Text,
             ModelByLanguage = LanguageModels(), PromptOverrides = _promptOverrides, TrayHintShown = _trayHintShown,
             MeetingsAsFolders = _asFolders, SmartSearch = _smartSearch, UseGpu = GpuCheck.IsChecked == true, GpuVerified = GpuCheck.IsEnabled,
+            RecognizeSpeakers = SpeakersCheck.IsChecked == true, RememberVoices = RememberVoicesCheck.IsChecked == true,
             CollapsedFolders = [.. _collapsedFolders],
         };
         try { s.Save(SettingsPath); }

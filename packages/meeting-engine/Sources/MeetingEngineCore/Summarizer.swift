@@ -105,7 +105,7 @@ public enum Summarizer {
 
 	/// Who took part - shared word for word with the Windows app.
 	static func participantsLine(_ people: [String]) -> String {
-		"These people took part in the meeting (listed by the person recording): \(people.joined(separator: ", ")). The transcript labels speakers only as You / Them (or Speaker N), so use these names where the transcript makes clear who is speaking, and spell them exactly this way."
+		"These people took part in the meeting (listed by the person recording): \(people.joined(separator: ", ")). Lines labeled with a name are that person's. Where a line says only You / Them (or Speaker N), use these names if the transcript makes clear who is speaking, and spell them exactly this way."
 	}
 
 	/// An imported recording has no You/Them split - shared word for word with Windows.

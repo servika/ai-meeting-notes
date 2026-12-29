@@ -100,8 +100,8 @@ public sealed class Summarizer(HttpClient http)
     /// <summary>Who took part - shared word for word with the macOS app.</summary>
     internal static string ParticipantsLine(IReadOnlyList<string> people) =>
         "These people took part in the meeting (listed by the person recording): " + string.Join(", ", people) +
-        ". The transcript labels speakers only as You / Them (or Speaker N), so use these names where the " +
-        "transcript makes clear who is speaking, and spell them exactly this way.";
+        ". Lines labeled with a name are that person's. Where a line says only You / Them (or Speaker N), use these " +
+        "names if the transcript makes clear who is speaking, and spell them exactly this way.";
 
     private static string VocabularyLine(string v)
     {

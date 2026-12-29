@@ -99,7 +99,9 @@ Tests (`tests/`): `Core.Tests` and `Integration.Tests` run on any OS; `Audio.Tes
 | Update check | `UpdateChecker` | `UpdateChecker` |
 | Prompts | `SummaryPrompts` | `SummaryPrompts` |
 | Smart search (experimental) | `SmartSearch` + `SmartSearchController` | `SmartSearch` + `MainWindow.SmartSearch` |
-| Recognize speakers, Parakeet (experimental) | `Diarizer`, `ParakeetTranscriber` | not ported |
+| Recognize speakers (experimental) | `Diarizer` (sherpa-onnx CLI) | `SpeakerRecognizer` starts the app itself with `--voice-worker` (`MeetingNotes.Voice`, sherpa-onnx library); `SpeakerVoices` joins and matches voices |
+| Name speakers, remember voices | not ported | `SpeakerLabels`, `VoiceStore` (`voices.dat`, DPAPI). Prints of unnamed people are never stored |
+| Parakeet (experimental) | `ParakeetTranscriber` | not ported |
 
 **Windows user data lives outside the install dir** - `%APPDATA%\MeetingNotes\`
 holds `settings.json`, downloaded whisper models, logs, and update-check state; the notes

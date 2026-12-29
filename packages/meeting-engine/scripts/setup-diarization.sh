@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the experimental "Recognize speakers" dependencies: the sherpa-onnx
 # offline speaker-diarization binary and its two ONNX models (a pyannote
-# segmentation model + a speaker-embedding model).
+# segmentation model + NVIDIA TitaNet Small, which tells voices apart).
 #
 # Models go to ~/models/sherpa (picked up at runtime with no app rebuild). The
 # binary is resolved from Homebrew or the app bundle; this script installs it via
@@ -19,8 +19,8 @@ mkdir -p "$MODELS_DIR"
 # the "segmentation" substring in the filename).
 SEG_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
 SEG_OUT="${MODELS_DIR}/sherpa-onnx-pyannote-segmentation-3-0.onnx"
-EMB_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx"
-EMB_OUT="${MODELS_DIR}/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx"
+EMB_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/nemo_en_titanet_small.onnx"
+EMB_OUT="${MODELS_DIR}/nemo_en_titanet_small.onnx"
 
 fetch() { # url out
 	if [ -f "$2" ]; then echo "  have $(basename "$2")"; return; fi

@@ -37,6 +37,17 @@ jobs:
       - name: Test (Audio)
         run: dotnet test tests/MeetingNotes.Audio.Tests/MeetingNotes.Audio.Tests.csproj -c Release --no-build --verbosity normal
 
+      # The real speaker models and a conversation of two people, for one of the tests below.
+      - name: Speaker models
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP/speakers-test"; New-Item -ItemType Directory -Force $d/speakers | Out-Null
+          $r = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+          Invoke-WebRequest https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx -OutFile $d/speakers/pyannote-segmentation-3.0.onnx
+          Invoke-WebRequest $r/speaker-recongition-models/nemo_en_titanet_small.onnx -OutFile $d/speakers/titanet-small.onnx
+          Invoke-WebRequest $r/speaker-segmentation-models/3-two-speakers-en.wav -OutFile $d/two-speakers.wav
+          "MN_SPEAKERS=$d" >> $env:GITHUB_ENV
+
       # Whole-flow tests: stub whisper CLI + stub summary server over a temp vault.
       - name: Test (Integration)
         run: dotnet test tests/MeetingNotes.Integration.Tests/MeetingNotes.Integration.Tests.csproj -c Release --no-build --verbosity normal
@@ -106,11 +117,14 @@ jobs:
           if (-not (Test-Path publish/app/whisper-cli.exe) -and -not (Test-Path publish/app/vendor/whisper-cli.exe)) { throw "whisper-cli not bundled" }
           if (-not (Test-Path publish/app/vendor/gpu/whisper-cli.exe)) { throw "GPU whisper-cli not bundled" }
           foreach ($f in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll") { if (-not (Test-Path "publish/app/vendor/$f")) { throw "$f missing - whisper-cli would not start on a clean PC" } }
+          foreach ($f in "sherpa-onnx-c-api.dll", "onnxruntime.dll") { if (-not (Test-Path "publish/app/$f")) { throw "$f missing - speakers could not be told apart" } }
           dotnet build tests/MeetingNotes.UI.Tests -c Release
           if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory -Force $env:RUNNER_TEMP/mn | Out-Null
           gh release download win-v0.11.0 -R $env:GITHUB_REPOSITORY -p AI-Meeting-Notes-Setup.exe -O $env:RUNNER_TEMP/mn/old-setup.exe
           Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin -OutFile $env:RUNNER_TEMP/mn/ggml-tiny.en.bin
+          Invoke-WebRequest https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/3-two-speakers-en.wav -OutFile $env:RUNNER_TEMP/mn/two-speakers.wav
+          "MN_TALK=$env:RUNNER_TEMP/mn/two-speakers.wav" >> $env:GITHUB_ENV
           "MN_NEW_VERSION=$v" >> $env:GITHUB_ENV
           "MN_APP=$PWD/publish/app/MeetingNotes.App.exe" >> $env:GITHUB_ENV
           "MN_NEW_SETUP=$PWD/publish/AI-Meeting-Notes-Setup.exe" >> $env:GITHUB_ENV

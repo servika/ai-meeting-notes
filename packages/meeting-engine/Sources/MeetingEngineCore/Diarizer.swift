@@ -87,11 +87,17 @@ public enum Diarizer {
 		if speakerCount >= 2 {
 			args.append("--clustering.num-clusters=\(speakerCount)")
 		} else {
-			args.append("--clustering.cluster-threshold=0.5")
+			args.append("--clustering.cluster-threshold=\(clusterThreshold(embeddingModel: emb))")
 		}
 		args.append(wav16)
 		let out = try runCapturingStdout(bin, args, cancel: cancel)
 		return parseSpans(out)
+	}
+
+	/// How different two stretches may sound and still be one speaker. Models score differently:
+	/// at 0.5 TitaNet split one person in two on test calls, at 0.7 it didn't.
+	static func clusterThreshold(embeddingModel path: String) -> Double {
+		(path as NSString).lastPathComponent.lowercased().contains("titanet") ? 0.7 : 0.5
 	}
 
 	/// Relabel "Them" segments by which clustered speaker span they overlap most.
@@ -175,15 +181,21 @@ public enum Diarizer {
 	/// segmentation model's filename contains "segmentation"; the other `.onnx`
 	/// is the speaker-embedding model. Returns nil unless both are found.
 	private static func models() -> (segmentation: String, embedding: String)? {
+		models(in: modelDirs())
+	}
+
+	/// TitaNet wins over an older embedding model that is still there.
+	static func models(in dirs: [String]) -> (segmentation: String, embedding: String)? {
 		var onnx: [String] = []
-		for dir in modelDirs() {
+		for dir in dirs {
 			let files = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
 			for f in files where f.hasSuffix(".onnx") {
 				onnx.append((dir as NSString).appendingPathComponent(f))
 			}
 		}
 		let seg = onnx.first { ($0 as NSString).lastPathComponent.lowercased().contains("segmentation") }
-		let emb = onnx.first { !($0 as NSString).lastPathComponent.lowercased().contains("segmentation") }
+		let voices = onnx.filter { !($0 as NSString).lastPathComponent.lowercased().contains("segmentation") }
+		let emb = voices.first { ($0 as NSString).lastPathComponent.lowercased().contains("titanet") } ?? voices.first
 		guard let seg, let emb else { return nil }
 		return (seg, emb)
 	}

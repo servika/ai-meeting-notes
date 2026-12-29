@@ -21,7 +21,8 @@ Claude cloud option for summaries.
 | Local AI summaries (optional) | [Ollama](https://github.com/ollama/ollama) + the model you choose | MIT (Ollama); model licenses vary |
 | Cloud AI summaries (optional) | [Anthropic Claude API](https://www.anthropic.com) | Anthropic's terms, with your own key |
 | Faster speech-to-text engine (macOS, experimental) | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`parakeet.h`, VAD segmenter) + [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (downloaded on request, GGML conversion from [ggml-org/parakeet-GGUF](https://huggingface.co/ggml-org/parakeet-GGUF)) | MIT (whisper.cpp); CC BY 4.0 (model) |
-| Recognizes different speakers (macOS, experimental) | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) + speaker models | Apache-2.0 / MIT |
+| Recognizes different speakers (experimental) | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Apache-2.0; MIT |
+| Speaker models (downloaded on request) | [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (CNRS) and [NVIDIA TitaNet Small](https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/titanet_small) (NeMo), both as ONNX conversions from sherpa-onnx | MIT; Apache-2.0 (NeMo Toolkit's license) |
 
 All of these are permissively licensed, so they ship inside the app with their
 credits preserved - nothing here limits how you use AI Meeting Notes.

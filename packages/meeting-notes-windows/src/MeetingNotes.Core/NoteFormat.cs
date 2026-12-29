@@ -131,6 +131,23 @@ public static partial class NoteFormat
         return null;
     }
 
+    /// <summary>The note with its <c>speakers:</c> set, or removed below 2 (as <see cref="BuildNote"/> writes it).</summary>
+    public static string WithSpeakerCount(string content, int count)
+    {
+        var lines = content.Split('\n').ToList();
+        if (FrontmatterRange(lines.Select(l => l.TrimEnd('\r')).ToList()) is not var (from, to)) return content;
+        var i = FindKey("speakers", lines, from, to);
+        if (i >= 0) lines.RemoveAt(i);
+        else
+        {
+            if (count < 2) return content;
+            i = FindKey("duration", lines, from, to);
+            i = i >= 0 ? i + 1 : to;
+        }
+        if (count >= 2) lines.Insert(i, "speakers: " + count + (lines[from - 1].EndsWith('\r') ? "\r" : ""));
+        return string.Join('\n', lines);
+    }
+
     /// <summary>Extract the summary Markdown (sections between title and Transcript).</summary>
     public static string ExtractSummary(string content)
     {

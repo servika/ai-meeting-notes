@@ -63,6 +63,10 @@ jobs:
       - name: Publish (self-contained win-x64)
         run: dotnet publish src/MeetingNotes.App -c Release -r win-x64 --self-contained -p:Version=${{ steps.ver.outputs.version }} -o publish/app
 
+      - name: Verify the voice engine is bundled
+        shell: pwsh
+        run: foreach ($f in "sherpa-onnx-c-api.dll", "onnxruntime.dll") { if (-not (Test-Path "publish/app/$f")) { throw "$f missing - speakers could not be told apart" } }
+
       - name: Sign app binaries (Azure Trusted Signing)
         if: ${{ env.AZURE_TENANT_ID != '' }}
         uses: azure/trusted-signing-action@v0.5.0

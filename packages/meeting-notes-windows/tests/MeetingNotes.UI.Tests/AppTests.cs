@@ -113,6 +113,69 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public void Speakers_are_told_apart_named_and_recognized_in_the_next_meeting()
+    {
+        Configure();
+        foreach (var title in new[] { "First talk", "Second talk" })
+        {
+            Directory.CreateDirectory(Path.Combine(Meetings, "recordings"));
+            File.Copy(Environment.GetEnvironmentVariable("MN_TALK")!, Path.Combine(Meetings, "recordings", title + ".system.wav"));
+            File.WriteAllText(Path.Combine(Meetings, title + ".md"),
+                $"---\ntype: meeting\ndate: 2026-12-0{(title[0] == 'F' ? 2 : 1)} 10-00-00\naudio: recordings/{title}\nduration: 55\napp_version: 0.21.0\n---\n\n# {title}\n\n## Transcript\n\n_(no speech detected)_\n\n## Audio\n\n");
+        }
+        string Note(string title) => File.ReadAllText(Path.Combine(Meetings, title + ".md"));
+
+        using var app = new AppDriver(Exe);
+        OpenSettings(app);
+        app.Expand("AdvancedExpander");
+        Assert.False(app.Checked("SpeakersCheck"));   // nobody's voice is analyzed unasked
+        app.SetChecked("SpeakersCheck", true);
+        app.Click("SpeakersDownloadButton");
+        Until("the models", () => app.Find("SpeakersStatus")?.Name == "✓ Ready.", 180);
+        Assert.False(app.Checked("RememberVoicesCheck"));
+        app.SetChecked("RememberVoicesCheck", true);
+        app.Get("RememberVoicesCheck").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+        Shot("settings speakers");
+        app.ClickNamed("Done");
+
+        void Process(string title)
+        {
+            app.Get("MeetingList").FindFirstDescendant(c => c.ByName(title))!.Click();
+            Until("the meeting to open", () => app.Find("DetailTitle")?.Name == title);
+            app.Click("RegenerateButton");
+            Until("processing to finish", () => app.Status.StartsWith("Done"), 300);
+            Assert.DoesNotContain("told apart", app.Status);
+        }
+        Process("First talk");
+        Assert.Contains("**Them 1:**", Note("First talk"));
+        Assert.Contains("**Them 2:**", Note("First talk"));
+
+        app.Click("SpeakersButton");
+        var dialog = WaitFor("the speakers", () => app.Dialog("Speakers"));
+        dialog.FindFirstDescendant(c => c.ByAutomationId("SpeakerName0"))
+            .FindFirstDescendant(c => c.ByControlType(ControlType.Edit)).Patterns.Value.Pattern.SetValue("Olena");
+        dialog.FindFirstDescendant(c => c.ByName("Remember the voice of Them 1")).AsCheckBox().IsChecked = true;
+        Shot("speakers dialog");
+        app.ClickNamed("Save", dialog);
+        Until("the voice to be learned", () => app.Status.StartsWith("Voices remembered: Olena"), 60);
+        Assert.Contains("**Olena:**", Note("First talk"));
+        Assert.DoesNotContain("**Them 1:**", Note("First talk"));
+        Assert.Contains("  - Olena", Note("First talk"));
+        Assert.DoesNotContain("Olena", File.ReadAllText(Path.Combine(DataDir, "voices.dat")));   // encrypted
+
+        Process("Second talk");
+        Assert.Contains("**Olena:**", Note("Second talk"));   // the same person, by voice alone
+        Assert.Contains("**Them 1:**", Note("Second talk"));  // the other one is still unknown
+        app.Tab("Transcript");
+        Shot("recognized speaker");
+
+        OpenSettings(app);
+        app.Expand("AdvancedExpander");
+        app.ClickNamed("Forget the voice of Olena");
+        Until("the voice to be gone", () => !File.Exists(Path.Combine(DataDir, "voices.dat")));
+    }
+
+    [Fact]
     public void A_call_is_offered_recorded_and_turned_into_one_note()
     {
         Configure();
