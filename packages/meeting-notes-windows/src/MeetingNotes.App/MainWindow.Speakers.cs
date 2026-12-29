@@ -16,7 +16,6 @@ namespace MeetingNotes.App;
 // Experimental: telling the other participants apart by voice, and naming them.
 public partial class MainWindow
 {
-    private static readonly string DataFolder = Path.GetDirectoryName(SettingsPath)!;
     private readonly VoiceStore _voices = new(Path.Combine(DataFolder, "voices.dat"), Secrets.Protect, Secrets.Unprotect);
     private List<string> _otherSpeakers = [];   // the labels in the shown transcript, without "You"
 

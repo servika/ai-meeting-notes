@@ -22,9 +22,10 @@ namespace MeetingNotes.App;
 
 public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
-    private static readonly string SettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MeetingNotes", "settings.json");
+    // Together and in this order: static fields in different files of a class have no set order.
+    private static readonly string DataFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MeetingNotes");
+    private static readonly string SettingsPath = Path.Combine(DataFolder, "settings.json");
     private static readonly string AppVersion = BuildInfo.Version;
 
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
