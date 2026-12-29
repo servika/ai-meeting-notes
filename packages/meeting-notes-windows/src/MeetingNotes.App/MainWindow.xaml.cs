@@ -48,6 +48,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private readonly DispatcherTimer _elapsedTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly ProcessingEstimate _estimate = new(
         Path.Combine(Path.GetDirectoryName(SettingsPath)!, "processing-rates.json"));
+    // Speech recognition alone, from real meetings: what "Test this PC" trusts over its own estimate.
+    private readonly ProcessingEstimate _transcriptionRates = new(
+        Path.Combine(Path.GetDirectoryName(SettingsPath)!, "transcription-rates.json"));
 
     // Audio player
     private AudioPlayer? _player;
@@ -452,6 +455,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             + $"system={Path.GetFileName(systemWav)} mic={Path.GetFileName(micWav)}");
 
         var lastLoggedStatus = "";
+        double? transcribed = null;   // seconds until both tracks were read
         var progress = new Progress<PipelineProgress>(p =>
         {
             if (p.Status != lastLoggedStatus)
@@ -459,6 +463,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 lastLoggedStatus = p.Status;
                 DiagnosticLog.Write($"pipeline: {(int)(p.Fraction * 100)}% {p.Status}");
             }
+            if (p.Fraction >= 0.85) transcribed ??= (DateTime.Now - _processStart).TotalSeconds;
             _lastFraction = p.Fraction;
             ProcessingProgress.Value = DetailProgress.Value = p.Fraction * 100;
             ProgressPercent.Text = $"{(int)(p.Fraction * 100)}%";
@@ -469,17 +474,17 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         try
         {
-            var pipeline = new MeetingPipeline(
-                new WhisperTranscriber(ModelDownloader.ResolveWhisperCli(),
-                    (src, dst) => AudioImporter.ConvertToWhisperWav(src, dst),
-                    ModelDownloader.ResolveVadModel()),
-                new Summarizer(_http),
-                store);
+            var gpuExe = GpuCheck.IsChecked == true ? ModelDownloader.ResolveGpuWhisperCli() : null;
+            var transcriber = new WhisperTranscriber(ModelDownloader.ResolveWhisperCli(),
+                (src, dst) => AudioImporter.ConvertToWhisperWav(src, dst),
+                ModelDownloader.ResolveVadModel(), gpuExe);
+            var pipeline = new MeetingPipeline(transcriber, new Summarizer(_http), store);
             StashPrompt();
             var language = MeetingLanguages.Code(LanguageBox.Text);
             var modelPath = MeetingLanguages.ModelFor(language, ModelPath, LanguageModels());
             var modelName = ModelDownloader.DisplayName(modelPath);
-            _estimate.Begin(duration, modelName);
+            var rateKey = SpeedTest.RateKey(modelName, gpuExe is not null);
+            _estimate.Begin(duration, rateKey);
             var opts = new PipelineOptions
             {
                 Summarize = SummarizeCheck.IsChecked == true,
@@ -520,11 +525,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (result.SummaryWarning is not null) msg = "⚠ " + result.SummaryWarning;
             else if (policy == "compressed") msg += " Audio compressed.";
             else if (policy == "delete") msg += " Audio removed.";
+            if (transcriber.GpuProblem is not null) msg += "  ⚠ The graphics card couldn't be used, so the processor did the work.";
             if (micWarning is not null) msg += "  ⚠ " + micWarning;
             DiagnosticLog.Write($"pipeline: done → {result.NotePath}"
                 + (result.SummaryWarning is null ? "" : $" ({result.SummaryWarning})"));
             StatusText.Text = msg;
-            _estimate.Record(duration, modelName, (DateTime.Now - _processStart).TotalSeconds);
+            if (transcriber.GpuProblem is null)   // else the time is a mix of both devices
+            {
+                _estimate.Record(duration, rateKey, (DateTime.Now - _processStart).TotalSeconds);
+                if (duration >= 60 && transcribed is { } seconds) _transcriptionRates.Record(duration, rateKey, seconds);
+            }
             ShowToast("Meeting processed", Path.GetFileNameWithoutExtension(store.CurrentPath(audioBase, title)));
         }
         catch (OperationCanceledException)
@@ -568,6 +578,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         EmptyText.Text = HasNotesFolder ? "Record a meeting, or pick one from the list."
             : "Choose a folder for your meeting notes, then download a speech model - and you're ready to record.";
         EmptySetupButton.Visibility = HasNotesFolder ? Visibility.Collapsed : Visibility.Visible;
+        SpeedTestButton.IsEnabled = !IsBusy;
+        if (IsBusy) _speedTestCts?.Cancel();   // the meeting comes first
         UpdateDetailState();
         UpdateTrayIcon();
     }

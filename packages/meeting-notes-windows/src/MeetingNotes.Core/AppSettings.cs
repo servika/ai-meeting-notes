@@ -37,6 +37,8 @@ public sealed record AppSettings
     public bool MeetingsAsFolders { get; init; }
     /// <summary>Experimental: search by meaning (<see cref="Core.SmartSearch"/>).</summary>
     public bool SmartSearch { get; init; }
+    /// <summary>Experimental: transcribe on the graphics card.</summary>
+    public bool UseGpu { get; init; }
     public List<string>? CollapsedFolders { get; init; }
     public string VocabularyHint { get; init; } = "";
     public Dictionary<string, string>? ModelByLanguage { get; init; }

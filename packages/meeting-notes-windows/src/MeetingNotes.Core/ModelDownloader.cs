@@ -45,6 +45,13 @@ public sealed class ModelDownloader(HttpClient http)
         return exe; // fall back to PATH
     }
 
+    /// <summary>The bundled whisper-cli that runs on the graphics card (Vulkan), or null when it isn't there.</summary>
+    public static string? ResolveGpuWhisperCli()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "vendor", "gpu", "whisper-cli.exe");
+        return File.Exists(path) ? path : null;
+    }
+
     /// <summary>The Silero VAD model bundled next to the app, or null when it isn't there.</summary>
     public static string? ResolveVadModel() =>
         new[]
@@ -62,12 +69,12 @@ public sealed class ModelDownloader(HttpClient http)
         return name.StartsWith("ggml-", StringComparison.Ordinal) ? name[5..] : name;
     }
 
-    /// <summary>Download a model to <see cref="ModelsDir"/>, reporting 0…1 progress. Returns the path.</summary>
+    /// <summary>Download a model to <see cref="ModelsDir"/> (or <paramref name="dest"/>), reporting 0…1 progress. Returns the path.</summary>
     public async Task<string> DownloadAsync(
-        string model, IProgress<double>? progress = null, CancellationToken ct = default)
+        string model, IProgress<double>? progress = null, CancellationToken ct = default, string? dest = null)
     {
-        Directory.CreateDirectory(ModelsDir);
-        var dest = ModelPath(model);
+        dest ??= ModelPath(model);
+        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
         var tmp = dest + ".part";
 
         using var resp = await http.GetAsync(ModelUrl(model), HttpCompletionOption.ResponseHeadersRead, ct);

@@ -26,6 +26,16 @@ public class ProcessingEstimateTests : IDisposable
     }
 
     [Fact]
+    public void A_tested_speed_is_a_start_but_never_replaces_a_real_one()
+    {
+        Assert.Null(New().Learned("small"));
+        New().Seed("small", 0.2);
+        Assert.Equal(0.2, New().Learned("small")!.Value, 6);
+        New().Seed("small", 9);
+        Assert.Equal(0.2, New().Rate("small"), 6);
+    }
+
+    [Fact]
     public void Says_nothing_when_it_knows_nothing()
     {
         var e = New();

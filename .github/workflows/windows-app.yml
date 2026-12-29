@@ -45,7 +45,7 @@ jobs:
   # card, transcribes it with the bundled whisper, and updates from the last release.
   ui:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -76,6 +76,19 @@ jobs:
           New-Item -Path $p -Force | Out-Null
           Set-ItemProperty -Path $p -Name LetAppsAccessMicrophone -Value 1 -Type DWord
 
+      # Our own Vulkan build of whisper-cli takes ~10 minutes, so it's kept until its script changes.
+      - name: Cached GPU whisper-cli
+        id: gpu
+        uses: actions/cache@v6
+        with:
+          path: packages/meeting-notes-windows/src/MeetingNotes.App/vendor/gpu
+          key: whisper-gpu-${{ hashFiles('packages/meeting-notes-windows/scripts/build-whisper-gpu.ps1', 'packages/meeting-notes-windows/scripts/*.patch') }}
+
+      - name: Build GPU whisper-cli
+        if: steps.gpu.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/build-whisper-gpu.ps1
+
       - name: Build the app, installer and tests
         run: |
           $v = (Get-Content VERSION).Trim()
@@ -83,6 +96,7 @@ jobs:
           ./scripts/build-app.ps1
           if (-not (Test-Path publish/AI-Meeting-Notes-Setup.exe)) { throw "no installer built" }
           if (-not (Test-Path publish/app/whisper-cli.exe) -and -not (Test-Path publish/app/vendor/whisper-cli.exe)) { throw "whisper-cli not bundled" }
+          if (-not (Test-Path publish/app/vendor/gpu/whisper-cli.exe)) { throw "GPU whisper-cli not bundled" }
           foreach ($f in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll") { if (-not (Test-Path "publish/app/vendor/$f")) { throw "$f missing - whisper-cli would not start on a clean PC" } }
           dotnet build tests/MeetingNotes.UI.Tests -c Release
           if ($LASTEXITCODE) { exit 1 }
@@ -95,6 +109,25 @@ jobs:
           "MN_OLD_SETUP=$env:RUNNER_TEMP/mn/old-setup.exe" >> $env:GITHUB_ENV
           "MN_MODEL=$env:RUNNER_TEMP/mn/ggml-tiny.en.bin" >> $env:GITHUB_ENV
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Warning "$_" }
+
+      # The runner has no graphics card. Mesa's software one shows that our Vulkan build starts,
+      # computes on Vulkan and gets the words right - not how fast it is.
+      - name: GPU whisper-cli on a software graphics card
+        run: |
+          $d = "$env:RUNNER_TEMP/vk"; New-Item -ItemType Directory -Force $d | Out-Null
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z -OutFile $d/mesa.7z
+          7z x $d/mesa.7z "-o$d/mesa" -y | Out-Null
+          Invoke-WebRequest https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/VulkanRT-X64-1.4.370.0-Components.zip -OutFile $d/rt.zip
+          Expand-Archive $d/rt.zip $d/rt
+          $loader = Get-ChildItem -Recurse $d/rt -Filter vulkan-1.dll | Where-Object FullName -match x64 | Select-Object -First 1
+          $env:PATH = "$($loader.DirectoryName);$env:PATH"
+          $env:VK_DRIVER_FILES = (Get-ChildItem -Recurse $d/mesa/x64 -Filter lvp_icd*.json | Select-Object -First 1).FullName
+          $env:GGML_VK_VISIBLE_DEVICES = "0"
+          $log = & publish/app/vendor/gpu/whisper-cli.exe -m $env:MN_MODEL -f publish/app/speed-test.wav -l en 2>&1 | Out-String
+          $log
+          if ($LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
+          if ($log -notmatch "using Vulkan0 backend") { throw "Vulkan was not used" }
+          if ($log -notmatch "country") { throw "the words are wrong" }
 
       - name: App tests
         run: dotnet test tests/MeetingNotes.UI.Tests -c Release --no-build --filter "Suite=App" --logger "console;verbosity=detailed"
