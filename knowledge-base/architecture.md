@@ -60,18 +60,24 @@ command-line tool for working on capture:
   `Transcriber`, `WhisperTranscriber`, `Summarizer`, `OllamaClient`, `MeetingStore`,
   `NoteFormat`, `AppSettings`, `AudioTrimmer`, `AudioRetention`, `AudioImport`,
   `MeetingFolders`, `MeetingPeople`, `MeetingSearch`, `SmartSearch`, `ModelDownloader`,
-  `ModelAdvice`, `UpdateChecker`, `SummaryPrompts`, `DiagnosticLog`, `BuildInfo`.
+  `ModelAdvice`, `SpeedTest`, `UpdateChecker`, `SummaryPrompts`, `DiagnosticLog`, `BuildInfo`.
 - **`MeetingNotes.Audio`** - NAudio: WASAPI capture (`MeetingRecorder`), playback
   (`AudioPlayer`), waveform/loudness (`Waveform`), compression
   (`AudioCompressor`), import (`AudioImporter`), call detection (`MeetingDetector`). Targets `net8.0-windows`.
 - **`MeetingNotes.App`** - WPF UI using the **WPF-UI** ("lepo.co/wpfui") Fluent
   toolkit. `MainWindow.xaml(.cs)` is the bulk of the UI, split into `MainWindow.*.cs`
-  partials (`Settings`, `Meetings`, `Folders`, `People`, `SmartSearch`, `Shell`). Trim UI:
+  partials (`Settings`, `Meetings`, `Folders`, `People`, `SmartSearch`,
+  `SpeedTest`, `Shell`). Trim UI:
   `TrimWindow.xaml(.cs)` + `WaveformTrimControl.cs` (start and end handles). Targets `net8.0-windows`.
 
 Settings are one page for everyday choices with the rest under **Advanced** (0.19.0).
 The app always uses Ollama on this PC (`OllamaClient.LocalUrl`) and its own bundled
 `whisper-cli.exe`; neither is a setting.
+
+Two whisper builds ship in `vendor/`: the processor one, and `gpu/whisper-cli.exe` (Vulkan,
+built by `scripts/build-whisper-gpu.ps1` with a patch that prefers a dedicated card). With
+`AppSettings.UseGpu` on, `WhisperTranscriber` tries the GPU build first and falls back to the
+processor on any failure or empty text. `SpeedTest` times both and recommends models.
 
 Tests (`tests/`): `Core.Tests` and `Integration.Tests` run on any OS; `Audio.Tests` and
 `UI.Tests` run on Windows only.

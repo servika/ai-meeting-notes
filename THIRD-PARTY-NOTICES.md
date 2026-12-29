@@ -13,6 +13,7 @@ Claude cloud option for summaries.
 | What it does | Project | License |
 |---|---|---|
 | Turns speech into text | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + OpenAI Whisper models | MIT |
+| Speech for the PC speed test (Windows) | `jfk.wav` from whisper.cpp's samples: John F. Kennedy's 1961 inaugural address | Public domain |
 | Runs the speech-to-text program (Windows) | Microsoft Visual C++ runtime (`msvcp140`, `vcruntime140`, `vcomp140`) | Microsoft Visual Studio redistributable terms |
 | Skips silent parts | [Silero VAD](https://github.com/snakers4/silero-vad) | MIT |
 | Records your audio (Windows) | [NAudio](https://github.com/naudio/NAudio) | MIT |

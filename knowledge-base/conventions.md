@@ -61,7 +61,7 @@ macOS (`meeting-engine`) is the **reference implementation**; Windows
 On macOS, experimental features are gated behind a master `experimentalMode` switch (off by
 default) via `FeatureFlags.swift` (`FeatureFlag` enum: `speakerRecognition`,
 `parakeetEngine`, `smartSearch`). Windows has no master switch: smart search is a plain
-setting (`AppSettings.SmartSearch`, off by default). Prompts live in
+setting (`AppSettings.SmartSearch`, off by default), and so is `AppSettings.UseGpu`. Prompts live in
 `SummaryPrompts.swift`. (See memory `feature-flags-architecture`.)
 
 ## Secrets - never commit
