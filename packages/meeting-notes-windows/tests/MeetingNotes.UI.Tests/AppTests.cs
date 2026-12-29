@@ -216,6 +216,7 @@ public sealed class AppTests : IDisposable
         Shot("filtered by participant");
 
         app.Click("ChoosePeopleButton");
+        app.Named("Bob Smith", ControlType.MenuItem);
         Shot("choose participants");
         app.Menu("Bob Smith");   // was ticked
         Until("the name to go", () => app.Value("PeopleBox") == "Alice");

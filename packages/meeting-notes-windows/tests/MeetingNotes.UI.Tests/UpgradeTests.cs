@@ -81,7 +81,7 @@ public sealed class UpgradeTests
         Assert.Equal("Kubernetes", app.Value("VocabularyBox"));
         app.ClickNamed("Done");
         // 0.11.0 saved the full path of its own whisper-cli, which went away with it.
-        Assert.DoesNotContain("whisper-cli", File.ReadAllText(SettingsPath));
+        Until("the old whisper-cli path to go", () => !File.ReadAllText(SettingsPath).Contains("whisper-cli"));
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Exe)!, "vendor", "whisper-cli.exe")), "whisper-cli isn't installed");
         // The old prompt may belong to another summary model than the one now shown.
         Assert.Contains("My old prompt", File.ReadAllText(SettingsPath));
