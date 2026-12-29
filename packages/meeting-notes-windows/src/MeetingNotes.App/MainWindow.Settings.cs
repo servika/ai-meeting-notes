@@ -33,10 +33,8 @@ public partial class MainWindow
         LanguageBox.Text = s.Language;
         var installed = ModelDownloader.Available.FirstOrDefault(ModelDownloader.IsInstalled);
         ShowModel(s.Model.Length > 0 || installed is null ? s.Model : ModelDownloader.ModelPath(installed));
-        TranscribeCheck.IsChecked = s.Transcribe;
         SummarizeCheck.IsChecked = s.Summarize;
         EngineBox.SelectedIndex = s.Engine == AppSettings.EngineClaude ? 1 : 0;
-        OllamaUrlBox.Text = s.OllamaUrl;
         OllamaModelBox.Text = s.OllamaModel;
         ClaudeModelBox.Text = s.ClaudeModel;
         ClaudeKeyBox.Password = Secrets.Unprotect(s.ClaudeKeyProtected);
@@ -53,7 +51,6 @@ public partial class MainWindow
         ApplyTheme(s.Theme);
         AudioRetentionBox.SelectedIndex = s.AudioRetention;
         AutoStopCheck.IsChecked = s.AutoStop;
-        AutoStopMinutesBox.Text = s.AutoStopMinutes.ToString();
         DetectMeetingsCheck.IsChecked = _detectMeetings = s.DetectMeetings;
         _promptOverrides = s.PromptOverrides ?? [];
         ShowPrompt();
@@ -76,13 +73,13 @@ public partial class MainWindow
         {
             Vault = VaultBox.Text, MeetingsSubfolder = SubfolderBox.Text,
             Model = ModelPath, Language = LanguageBox.Text,
-            Transcribe = TranscribeCheck.IsChecked == true, Summarize = SummarizeCheck.IsChecked == true,
+            Summarize = SummarizeCheck.IsChecked == true,
             Engine = UsesClaude ? AppSettings.EngineClaude : AppSettings.EngineOllama,
-            OllamaUrl = OllamaUrlBox.Text, OllamaModel = OllamaModelBox.Text, ClaudeModel = ClaudeModelBox.Text,
+            OllamaModel = OllamaModelBox.Text, ClaudeModel = ClaudeModelBox.Text,
             ClaudeKeyProtected = Secrets.Protect(ClaudeKeyBox.Password),
             MicDeviceId = MicPicker.SelectedValue as string ?? "", Theme = ThemeBox.SelectedIndex,
             AudioRetention = AudioRetentionBox.SelectedIndex, AutoStop = AutoStopCheck.IsChecked == true,
-            AutoStopMinutes = AutoStopMinutes, DetectMeetings = DetectMeetingsCheck.IsChecked == true,
+            DetectMeetings = DetectMeetingsCheck.IsChecked == true,
             DiagnosticLog = DiagnosticLogCheck.IsChecked == true, VocabularyHint = VocabularyBox.Text,
             ModelByLanguage = LanguageModels(), PromptOverrides = _promptOverrides, TrayHintShown = _trayHintShown,
             MeetingsAsFolders = _asFolders, SmartSearch = _smartSearch, CollapsedFolders = [.. _collapsedFolders],
@@ -95,11 +92,12 @@ public partial class MainWindow
         }
     }
 
-    private int AutoStopMinutes => int.TryParse(AutoStopMinutesBox.Text, out var m) ? Math.Clamp(m, 1, 240) : 10;
-
     private void OnOpenSettings(object sender, RoutedEventArgs e)
     {
         SettingsOverlay.Visibility = Visibility.Visible;
+        AdvancedExpander.IsExpanded = false;
+        SettingsScroll.ScrollToTop();
+        if (!_downloading) ShowModel(_modelPath);   // forget a model that was picked but not downloaded
         UpdateStageNotes();
         _ = RefreshOllamaAsync();
         _ = CheckSmartModelAsync();
@@ -108,7 +106,6 @@ public partial class MainWindow
     private void OnCloseSettings(object sender, RoutedEventArgs e)
     {
         SettingsOverlay.Visibility = Visibility.Collapsed;
-        AutoStopMinutesBox.Text = AutoStopMinutes.ToString();
         SaveSettings();
         RefreshMeetings();
         UpdateUiState();
@@ -164,12 +161,10 @@ public partial class MainWindow
     private void UpdateStageNotes()
     {
         if (!IsInitialized || _loadingSettings) return;
-        var transcribe = TranscribeCheck.IsChecked == true;
         var model = MeetingLanguages.ModelFor(MeetingLanguages.Code(LanguageBox.Text), ModelPath, LanguageModels());
-        Note(TranscribeNote, transcribe && !File.Exists(model)
-            ? "No speech model yet - download one below. Until then recordings are saved without a transcript." : null);
+        Note(TranscribeNote, !File.Exists(model)
+            ? "No speech model yet - pick one and click Download. Until then recordings are saved without a transcript." : null);
         Note(SummarizeNote, SummarizeCheck.IsChecked != true ? null
-            : !transcribe ? "Turn on transcription first - the summary is made from the transcript."
             : UsesClaude && ClaudeKeyBox.Password.Trim().Length == 0 ? "Add your Claude API key below."
             : !UsesClaude && OllamaModelBox.Text.Trim().Length == 0 ? "Pick or download a local model below."
             : null);
@@ -185,35 +180,62 @@ public partial class MainWindow
 
     private bool _downloading;
 
-    private string ModelPath => ModelBox.SelectedValue as string ?? "";
+    private string _modelPath = "";   // the one in use; the list may show another, not downloaded yet
+    private string ModelPath => _modelPath;
 
+    /// <summary>
+    /// Use the model at <paramref name="path"/> and list it with the others, downloaded or not.
+    /// With none in use, the one recommended for this PC is shown, ready to download.
+    /// </summary>
     private void ShowModel(string path)
     {
-        ModelBox.ItemsSource = ModelChoices(path);
-        ModelBox.SelectedValue = path;
+        _modelPath = path;
+        var all = ModelDownloader.Available.Select(m => new ModelChoice(
+            ModelDownloader.IsInstalled(m) ? m : m + " - not downloaded", ModelDownloader.ModelPath(m))).ToList();
+        if (path.Length > 0 && all.All(m => m.Path != path)) all.Insert(0, ModelChoices(path)[0]);
+        ModelBox.ItemsSource = all;
+        ModelBox.SelectedValue = path.Length > 0 ? path
+            : ModelDownloader.ModelPath(ModelAdvice.Whisper(ModelAdvice.SystemRamGB));
         UpdateStageNotes();
     }
 
-    private void OnModelChanged(object sender, SelectionChangedEventArgs e) => UpdateStageNotes();
+    /// <summary>The model shown in the list when it can be downloaded, else null.</summary>
+    private string? ModelToDownload() => ModelDownloader.Available.FirstOrDefault(m =>
+        !ModelDownloader.IsInstalled(m) && ModelDownloader.ModelPath(m) == ModelBox.SelectedValue as string);
+
+    private void OnModelChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ModelBox.SelectedValue is not string path) return;
+        if (File.Exists(path)) _modelPath = path;
+        var missing = ModelToDownload();
+        DownloadButton.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
+        var name = ModelDownloader.DisplayName(path);
+        ModelInfoText.Text = ModelAdvice.WhisperInfo(name)
+            + (name == ModelAdvice.Whisper(ModelAdvice.SystemRamGB) ? " Recommended for this PC." : "")
+            + (missing is not null && File.Exists(_modelPath)
+                ? $" Until it's downloaded, {ModelDownloader.DisplayName(_modelPath)} is used." : "");
+        UpdateStageNotes();
+    }
 
     private void OnBrowseModel(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog { Filter = "Whisper model (*.bin)|*.bin|All files|*.*" };
-        if (dlg.ShowDialog() == true) ShowModel(dlg.FileName);
+        if (dlg.ShowDialog() != true) return;
+        ShowModel(dlg.FileName);
+        ModelBox.BringIntoView();
     }
-
-    private void OnDownloadChoiceChanged(object sender, SelectionChangedEventArgs e) =>
-        ModelInfoText.Text = ModelAdvice.WhisperInfo(ModelPicker.SelectedItem as string ?? "");
 
     private async void OnDownloadModel(object sender, RoutedEventArgs e)
     {
-        if (ModelPicker.SelectedItem is string model && await DownloadModelAsync(model) is { } path) ShowModel(path);
+        if (ModelToDownload() is { } model && await DownloadModelAsync(model) is { } path) ShowModel(path);
     }
 
     /// <summary>One click: Ukrainian meetings, transcribed with the most accurate model.</summary>
     private async void OnUkrainianPreset(object sender, RoutedEventArgs e)
     {
+        ModelBox.BringIntoView();   // the progress is shown there
         if (await DownloadModelAsync("large-v3") is not { } path) return;
+        ShowModel(_modelPath);
         LanguageBox.Text = "Ukrainian";
         SetLanguageModel("uk", path);
         DownloadText.Text = "Ukrainian meetings now use large-v3.";
@@ -339,7 +361,7 @@ public partial class MainWindow
     {
         if (UsesClaude) return;
         OllamaStatusText.Text = "Checking Ollama…";
-        var status = await _ollama.StatusAsync(OllamaUrlBox.Text);
+        var status = await _ollama.StatusAsync(OllamaClient.LocalUrl);
         var running = status.State == OllamaState.Running;
         OllamaStatusText.Text = status.State switch
         {
@@ -349,13 +371,24 @@ public partial class MainWindow
         };
         StartOllamaButton.Visibility = status.State == OllamaState.InstalledNotRunning ? Visibility.Visible : Visibility.Collapsed;
         GetOllamaButton.Visibility = status.State == OllamaState.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
-        PullPanel.IsEnabled = running && !_pulling;
-        if (!running) return;
+        _ollamaModels = running ? status.Models : null;
         var model = OllamaModelBox.Text;       // replacing the items clears an editable box
-        OllamaModelBox.ItemsSource = status.Models;
+        OllamaModelBox.ItemsSource = status.Models
+            .Union(ModelAdvice.OllamaSuggestions(ModelAdvice.SystemRamGB)).ToList();
         OllamaModelBox.Text = model;
-        if (model.Trim().Length > 0 && !status.Models.Any(m => m == model.Trim() || m == model.Trim() + ":latest"))
-            OllamaStatusText.Text += $" The model {model.Trim()} isn't downloaded yet - download it below or pick another.";
+        OfferOllamaDownload();
+    }
+
+    private IReadOnlyList<string>? _ollamaModels;   // downloaded ones; null while Ollama isn't running
+
+    /// <summary>Show Download next to the chosen summary model while Ollama doesn't have it.</summary>
+    private void OfferOllamaDownload()
+    {
+        var model = OllamaModelBox.Text.Trim();
+        var missing = _ollamaModels is { } have && model.Length > 0 && !have.Any(m => m == model || m == model + ":latest");
+        PullButton.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
+        PullButton.IsEnabled = !_pulling;
+        if (!_pulling) PullText.Text = missing ? $"{model} isn't downloaded yet." : "";
     }
 
     private void OnGetOllama(object sender, RoutedEventArgs e) => OpenExternal("https://ollama.com/download");
@@ -378,36 +411,33 @@ public partial class MainWindow
 
     private async void OnPullModel(object sender, RoutedEventArgs e)
     {
-        var model = PullPicker.Text.Trim();
+        var model = OllamaModelBox.Text.Trim();
         if (_pulling || model.Length == 0) return;
         _pulling = true;
-        PullPanel.IsEnabled = false;
+        PullButton.IsEnabled = false;
         PullProgress.Visibility = Visibility.Visible;
         PullText.Text = "Starting download…";
+        string result;
         try
         {
-            await _ollama.PullAsync(model, OllamaUrlBox.Text, new Progress<(double Fraction, string Status)>(p =>
+            await _ollama.PullAsync(model, OllamaClient.LocalUrl, new Progress<(double Fraction, string Status)>(p =>
             {
                 if (!_pulling) return;
                 PullProgress.IsIndeterminate = p.Fraction < 0;
                 if (p.Fraction >= 0) PullProgress.Value = p.Fraction;
                 PullText.Text = p.Fraction < 0 ? p.Status : $"{model}: {p.Fraction:P0}";
             }));
-            OllamaModelBox.Text = model;
-            ShowPromptForCurrentModel();
-            PullText.Text = $"Downloaded {model}.";
+            result = $"Downloaded {model}.";
         }
         catch (Exception ex)
         {
             DiagnosticLog.Exception("ollama: pull", ex);
-            PullText.Text = "Download failed: " + ex.Message;
+            result = "Download failed: " + ex.Message;
         }
-        finally
-        {
-            _pulling = false;
-            PullProgress.Visibility = Visibility.Collapsed;
-            await RefreshOllamaAsync();
-        }
+        _pulling = false;
+        PullProgress.Visibility = Visibility.Collapsed;
+        await RefreshOllamaAsync();
+        PullText.Text = result;
     }
 
     // ---- summary engine and prompt (one prompt per model) ----
@@ -419,7 +449,7 @@ public partial class MainWindow
 
     private SummaryEngine BuildEngine() => UsesClaude
         ? new SummaryEngine.Claude(ClaudeKeyBox.Password.Trim(), ClaudeModelBox.Text.Trim())
-        : new SummaryEngine.Ollama(OllamaUrlBox.Text.Trim(), OllamaModelBox.Text.Trim());
+        : new SummaryEngine.Ollama(OllamaClient.LocalUrl, OllamaModelBox.Text.Trim());
 
     private void OnEngineChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -433,7 +463,9 @@ public partial class MainWindow
 
     private void OnSummaryModelChanged(object sender, EventArgs e)
     {
-        if (IsInitialized && !_loadingSettings) ShowPromptForCurrentModel();
+        if (!IsInitialized || _loadingSettings) return;
+        ShowPromptForCurrentModel();
+        OfferOllamaDownload();
     }
 
     private void OnClaudeKeyChanged(object sender, RoutedEventArgs e) => UpdateStageNotes();

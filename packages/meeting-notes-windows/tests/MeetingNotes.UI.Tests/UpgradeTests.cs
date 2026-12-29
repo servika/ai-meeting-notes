@@ -74,10 +74,9 @@ public sealed class UpgradeTests
         app.Click("SettingsButton");
         app.Named("Done", ControlType.Button);
         Assert.Equal(vault, app.Value("VaultBox"));
+        app.Expand("AdvancedExpander");
         Assert.Equal("", app.Value("SubfolderBox"));
-        Assert.Equal("7", app.Value("AutoStopMinutesBox"));
         Shot("updated settings");
-        app.Tab("Transcription");
         Assert.Equal("Kubernetes", app.Value("VocabularyBox"));
         app.ClickNamed("Done");
         // 0.11.0 saved the full path of its own whisper-cli, which went away with it.

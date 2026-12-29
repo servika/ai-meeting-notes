@@ -92,6 +92,7 @@ public sealed class AppDriver : IDisposable
     public void Click(string id) => Get(id).AsButton().Invoke();
     public void ClickNamed(string name) => Named(name, ControlType.Button).AsButton().Invoke();
     public void Tab(string name) { Named(name, ControlType.TabItem).AsTabItem().Select(); Thread.Sleep(400); }
+    public void Expand(string id) { Get(id).Patterns.ExpandCollapse.Pattern.Expand(); Thread.Sleep(400); }
     public void Type(string id, string text) => Get(id).Patterns.Value.Pattern.SetValue(text);
     public string Value(string id) => Get(id).Patterns.Value.Pattern.Value.Value;
     public bool Checked(string id) => Get(id).AsCheckBox().IsChecked == true;

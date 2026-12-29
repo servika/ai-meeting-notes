@@ -69,12 +69,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         InitializeComponent();
         _ollama = new OllamaClient(_http);
-        ModelPicker.ItemsSource = ModelDownloader.Available;
         var ram = ModelAdvice.SystemRamGB;
-        ModelPicker.SelectedItem = ModelAdvice.Whisper(ram);
-        ModelAdviceText.Text = $"Recommended for this PC ({ram} GB): {ModelAdvice.Whisper(ram)}";
-        PullPicker.ItemsSource = ModelAdvice.OllamaSuggestions(ram);
-        PullPicker.SelectedIndex = 0;
         PullAdviceText.Text = $"Recommended for this PC ({ram} GB): {ModelAdvice.Ollama(ram)}"
             + (ram < 12 ? ". With little memory, Claude gives better summaries." : "");
         VersionLabel.Text = $"v{AppVersion}";
@@ -149,7 +144,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (Math.Max(SystemLevel.Value, MicLevel.Value) > SilenceLevel)
             _lastSound = now;
 
-        var mins = AutoStopMinutes;
+        const int mins = 10;
         if ((now - _lastSound).TotalMinutes >= mins)
         {
             // A live mic delivers buffers even in a silent room. If none arrived for
@@ -487,7 +482,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _estimate.Begin(duration, modelName);
             var opts = new PipelineOptions
             {
-                Transcribe = TranscribeCheck.IsChecked == true,
                 Summarize = SummarizeCheck.IsChecked == true,
                 Language = language,
                 WhisperModelPath = modelPath,
@@ -511,7 +505,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             // then rewrite the note's audio embeds to match - the pipeline wrote the
             // note with .wav links before the final extension was known. Only for a new
             // recording or import: re-generating must never touch existing audio.
-            var policy = applyRetention && opts.Transcribe ? opts.AudioRetention : "original";
+            var policy = applyRetention ? opts.AudioRetention : "original";
             if (policy != "original")
             {
                 StatusText.Text = "Optimizing audio…";
@@ -530,8 +524,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             DiagnosticLog.Write($"pipeline: done → {result.NotePath}"
                 + (result.SummaryWarning is null ? "" : $" ({result.SummaryWarning})"));
             StatusText.Text = msg;
-            if (opts.Transcribe)
-                _estimate.Record(duration, modelName, (DateTime.Now - _processStart).TotalSeconds);
+            _estimate.Record(duration, modelName, (DateTime.Now - _processStart).TotalSeconds);
             ShowToast("Meeting processed", Path.GetFileNameWithoutExtension(store.CurrentPath(audioBase, title)));
         }
         catch (OperationCanceledException)

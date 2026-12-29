@@ -37,7 +37,7 @@ public partial class MainWindow
         while (_smartNeedsUpdate && _smartSearch)
         {
             _smartNeedsUpdate = false;
-            var (meetings, embed, ct) = (_allMeetings, SmartEmbed(OllamaUrlBox.Text), _smartIndexCts.Token);
+            var (meetings, embed, ct) = (_allMeetings, SmartEmbed(OllamaClient.LocalUrl), _smartIndexCts.Token);
             var running = true;
             var progress = new Progress<(int Done, int Total)>(p =>
             {
@@ -75,7 +75,7 @@ public partial class MainWindow
         try
         {
             await Task.Delay(500, ct);
-            var embed = SmartEmbed(OllamaUrlBox.Text);
+            var embed = SmartEmbed(OllamaClient.LocalUrl);
             var hits = await Task.Run(() => _smartIndex.SearchAsync(query, embed, ct: ct), ct);
             if (ct.IsCancellationRequested) return;
             _smartHits = hits;
@@ -136,11 +136,11 @@ public partial class MainWindow
         if (!_smartSearch) return;
         SmartSearchStatus.Text = "Checking Ollama…";
         SmartDownloadButton.Visibility = Visibility.Collapsed;
-        var status = await _ollama.StatusAsync(OllamaUrlBox.Text);
+        var status = await _ollama.StatusAsync(OllamaClient.LocalUrl);
         var ready = status.State == OllamaState.Running && status.Models.Contains(SmartSearch.Model);
         SmartSearchStatus.Text = status.State switch
         {
-            OllamaState.NotInstalled => "⚠ Needs Ollama, a free local model runner. Get it from the Summary tab or ollama.com, then click Refresh.",
+            OllamaState.NotInstalled => "⚠ Needs Ollama, a free local model runner. Get it from ollama.com, then click Refresh.",
             OllamaState.InstalledNotRunning => "⚠ Ollama isn't running. Start it, then click Refresh.",
             _ when ready => "✓ Ready.",
             _ => $"⚠ Its model isn't downloaded yet ({SmartSearch.ModelSize}).",
@@ -155,7 +155,7 @@ public partial class MainWindow
         var running = true;
         try
         {
-            await _ollama.PullAsync(SmartSearch.Model, OllamaUrlBox.Text, new Progress<(double Fraction, string Status)>(p =>
+            await _ollama.PullAsync(SmartSearch.Model, OllamaClient.LocalUrl, new Progress<(double Fraction, string Status)>(p =>
             {
                 if (running) SmartSearchStatus.Text = p.Fraction < 0 ? "Downloading…" : $"Downloading: {p.Fraction:P0}";
             }));

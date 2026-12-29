@@ -31,7 +31,7 @@ public sealed class AppTests : IDisposable
         {
             Vault = _vault, MeetingsSubfolder = "Meetings", Language = "English",
             Model = Environment.GetEnvironmentVariable("MN_MODEL"),
-            Engine = 1, OllamaUrl = _ollama.Url, OllamaModel = "qwen2.5:7b", DiagnosticLog = true,
+            Engine = 1, OllamaModel = "qwen2.5:7b", DiagnosticLog = true,
         }));
     }
 
@@ -49,13 +49,16 @@ public sealed class AppTests : IDisposable
             OpenSettings(app);
             Shot("settings general");
             app.Type("VaultBox", _vault);
-            Assert.Equal("Meetings", app.Value("SubfolderBox"));
             app.SetChecked("AutoStopCheck", false);
-            app.Tab("Transcription");
-            Shot("settings transcription");
-            app.Tab("Summary");
-            Thread.Sleep(3000);   // Ollama is being looked for
-            Shot("settings summary ollama");
+            Assert.True(app.Get("DownloadButton").IsEnabled);   // the recommended speech model, one click away
+            Until("Ollama to be found", () => app.Find("OllamaStatusText")?.Name == "✓ Ollama is running.");
+            app.Get("PullAdviceText").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+            Shot("settings models");
+            Assert.Null(app.Find("SubfolderBox"));   // out of the way until asked for
+            app.Expand("AdvancedExpander");
+            Assert.Equal("Meetings", app.Value("SubfolderBox"));
+            app.Get("SubfolderBox").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+            Shot("settings advanced");
             app.Get("EngineBox").AsComboBox().Select(1);
             app.Type("ClaudeKeyBox", "test-key-123");
             app.Type("PromptBox", "My own prompt");
@@ -74,7 +77,7 @@ public sealed class AppTests : IDisposable
             Assert.Equal(_vault, app.Value("VaultBox"));
             Assert.False(app.Checked("AutoStopCheck"));
             Assert.True(app.Checked("DetectMeetingsCheck"));
-            app.Tab("Summary");
+            app.Expand("AdvancedExpander");
             Assert.Equal("My own prompt", app.Value("PromptBox"));
             Assert.False(app.Shows("Add your Claude API key"));   // it was decrypted
             app.Type("ClaudeKeyBox", "");
@@ -247,6 +250,7 @@ public sealed class AppTests : IDisposable
             Assert.False(app.Shows("Related by meaning"));   // off until switched on
 
             OpenSettings(app);
+            app.Expand("AdvancedExpander");
             app.SetChecked("SmartSearchCheck", true);
             Until("the model to be found", () => app.Find("SmartSearchStatus")?.Name == "✓ Ready.");
             app.Get("SmartSearchStatus").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();

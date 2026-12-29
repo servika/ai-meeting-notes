@@ -21,7 +21,6 @@ public class AppSettingsTests : IDisposable
         Assert.True(s.Summarize);
         Assert.Equal(AppSettings.EngineOllama, s.Engine);
         Assert.Equal("compressed", s.RetentionPolicy);
-        Assert.Equal(10, s.AutoStopMinutes);
     }
 
     [Fact]
@@ -29,7 +28,7 @@ public class AppSettingsTests : IDisposable
     {
         var s = AppSettings.ForNewInstall() with
         {
-            Vault = "/v", Transcribe = false, Summarize = false, ClaudeKeyProtected = "enc", TrayHintShown = true,
+            Vault = "/v", Summarize = false, ClaudeKeyProtected = "enc", TrayHintShown = true,
             ModelByLanguage = new() { ["uk"] = "/m" }, PromptOverrides = new() { ["qwen"] = "mine" },
         };
         s.Save(PathOf);
@@ -43,14 +42,12 @@ public class AppSettingsTests : IDisposable
     [Fact]
     public void An_update_keeps_existing_notes_where_they_are_and_existing_choices()
     {
-        // As written by 0.11.0: no subfolder key, summary engine None, keep WAV.
-        var s = LoadJson("""{"Vault":"/v","Engine":0,"AudioRetention":0,"AutoStopMinutes":5}""");
+        // As written by 0.11.0: no subfolder key, summary engine None, keep WAV - and settings that are gone since.
+        var s = LoadJson("""{"Vault":"/v","Engine":0,"AudioRetention":0,"AutoStopMinutes":5,"Transcribe":false}""");
         Assert.Equal("", s.MeetingsSubfolder);
         Assert.False(s.Summarize);
         Assert.Equal(AppSettings.EngineOllama, s.Engine);
         Assert.Equal("original", s.RetentionPolicy);
-        Assert.Equal(5, s.AutoStopMinutes);
-        Assert.True(s.Transcribe);
     }
 
     [Fact]

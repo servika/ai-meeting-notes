@@ -11,6 +11,9 @@ public sealed record OllamaStatus(OllamaState State, IReadOnlyList<string> Model
 /// <summary>Local Ollama server: status and model download. Port of the macOS Ollama enum.</summary>
 public sealed class OllamaClient(HttpClient http)
 {
+    /// <summary>Where Ollama listens on this PC.</summary>
+    public const string LocalUrl = "http://localhost:11434";
+
     public async Task<OllamaStatus> StatusAsync(string url, CancellationToken ct = default)
     {
         try

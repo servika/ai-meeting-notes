@@ -25,14 +25,12 @@ public sealed class FakeCall : IDisposable
 public sealed class FakeOllama : IDisposable
 {
     private readonly HttpListener _http = new();
-    public string Url { get; }
     public volatile int DelayMs;
     public volatile int Summaries;
 
     public FakeOllama()
     {
-        Url = $"http://localhost:{Random.Shared.Next(20000, 40000)}";
-        _http.Prefixes.Add(Url + "/");
+        _http.Prefixes.Add("http://localhost:11434/");   // where the app expects Ollama
         _http.Start();
         _ = Task.Run(async () =>
         {

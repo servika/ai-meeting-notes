@@ -976,6 +976,22 @@ First release of the standalone macOS app.
 
 ## Windows app
 
+### [0.19.0] - 2026-12-29
+
+#### Changed
+- **Settings are much shorter.** Everything needed day to day is on one page: notes folder,
+  microphone, recording, speech model and summary. The rest is under **Advanced** at the
+  bottom: subfolder, model per language, vocabulary hint, summary prompt, theme, smart
+  search and the diagnostic log.
+- **One list for models.** Speech and summary models are picked from a single list, with a
+  **Download** button next to a model you don't have yet.
+
+#### Removed
+- The **Transcribe recordings** switch: recordings are always transcribed.
+- The number of minutes for auto-stop: it's always 10 minutes of silence.
+- The **Ollama URL**: the app uses Ollama on this PC. If yours runs on another computer,
+  summaries need Ollama here or Claude.
+
 ### [0.18.0] - 2026-12-29
 
 #### Added

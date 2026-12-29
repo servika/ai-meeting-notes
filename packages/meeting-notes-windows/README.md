@@ -36,15 +36,15 @@ Requires the .NET 8 SDK.
 
 The app needs `whisper-cli.exe` and a ggml model (`.bin`):
 
-- **Model** - click **Download** in Settings → Transcription (the recommended one is preselected); it lands in
-  `%APPDATA%/MeetingNotes/models/`. Or Browse to an existing `.bin`.
+- **Model** - click **Download** in Settings (the recommended one is preselected); it lands in
+  `%APPDATA%/MeetingNotes/models/`. Or use an existing `.bin` (Settings → Advanced).
 - **whisper-cli.exe** - bundle it once with `pwsh ./scripts/setup-whisper.ps1`
   (downloads the latest whisper.cpp Windows binary into `src/MeetingNotes.App/vendor/`,
   copied next to the app on build and auto-resolved).
 
 ## Troubleshooting
 
-Settings → About → **Write diagnostic log** (off by default) records what the app does with
+Settings → Advanced → **Write diagnostic log** (off by default) records what the app does with
 your capture devices and each pipeline stage - no audio, no transcript, no note
 contents. It lands in `%APPDATA%/MeetingNotes/logs/meeting-notes.log` (self-rotating,
 capped at ~4 MB); **Open log folder** and **Clear log** sit next to the checkbox.

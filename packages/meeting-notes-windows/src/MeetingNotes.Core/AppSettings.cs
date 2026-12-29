@@ -19,10 +19,8 @@ public sealed record AppSettings
     public string MeetingsSubfolder { get; init; } = "";
     public string Model { get; init; } = "";
     public string Language { get; init; } = "auto";
-    public bool Transcribe { get; init; } = true;
     public bool Summarize { get; init; } = true;
     public int Engine { get; init; } = EngineNone;
-    public string OllamaUrl { get; init; } = "http://localhost:11434";
     public string OllamaModel { get; init; } = "qwen2.5:7b";
     public string ClaudeModel { get; init; } = Summarizer.ClaudeDefaultModel;
     /// <summary>The Claude API key, encrypted for this Windows user - never the key itself.</summary>
@@ -32,7 +30,6 @@ public sealed record AppSettings
     /// <summary>0 = keep WAV, 1 = compress to M4A, 2 = delete.</summary>
     public int AudioRetention { get; init; }
     public bool AutoStop { get; init; } = true;
-    public int AutoStopMinutes { get; init; } = 5;
     public bool DetectMeetings { get; init; } = true;
     /// <summary>The single prompt of versions before 0.11 (now <see cref="PromptOverrides"/>).</summary>
     public string CustomPrompt { get; init; } = "";
@@ -53,7 +50,6 @@ public sealed record AppSettings
         MeetingsSubfolder = MeetingFolder.DefaultSubfolder,
         Engine = EngineOllama,
         AudioRetention = 1,
-        AutoStopMinutes = 10,
     };
 
     /// <summary>

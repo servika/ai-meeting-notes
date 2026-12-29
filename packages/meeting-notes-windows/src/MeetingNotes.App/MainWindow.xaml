@@ -552,7 +552,6 @@
 
             <!-- ===================== SETTINGS OVERLAY ===================== -->
             <Border x:Name="SettingsOverlay" Visibility="Collapsed" Background="#99000000">
-                <!-- Wide enough for the four tabs (the theme makes each 180) on one row -->
                 <Border MaxWidth="790" MaxHeight="620" CornerRadius="8" Margin="8"
                         Background="{DynamicResource ApplicationBackgroundBrush}">
                     <DockPanel Margin="18">
@@ -562,26 +561,19 @@
                         </DockPanel>
                         <TabControl>
                             <TabItem Header="General">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="4,8,12,4">
                                         <TextBlock Text="Notes folder" Margin="0,0,0,2" />
                                         <DockPanel>
                                             <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseVault" />
                                             <ui:TextBox x:Name="VaultBox" PlaceholderText="Folder where notes are saved" />
                                         </DockPanel>
-                                        <TextBlock Text="Subfolder for meetings" Margin="0,12,0,2" />
-                                        <ui:TextBox x:Name="SubfolderBox" PlaceholderText="None - save right in the notes folder" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Changing the folder or subfolder does not move existing notes. The list shows only the notes in the folder chosen here." />
                                         <TextBlock Text="Microphone" Margin="0,12,0,2" />
                                         <ComboBox x:Name="MicPicker" DisplayMemberPath="Name" SelectedValuePath="Id" />
                                         <CheckBox x:Name="DetectMeetingsCheck" Content="Detect meetings and offer to record" IsChecked="True" Margin="0,10,0,0"
                                             Checked="OnDetectMeetingsToggled" Unchecked="OnDetectMeetingsToggled" />
                                         <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="When another app starts using the microphone. Keeps the app in the tray after you close the window." />
-                                        <CheckBox x:Name="AutoStopCheck" Content="Auto-stop forgotten recordings" IsChecked="True" Margin="0,6,0,0" />
-                                        <DockPanel Margin="28,2,0,0" LastChildFill="False">
-                                            <TextBlock Text="After silence (min):" VerticalAlignment="Center" FontSize="12" />
-                                            <ui:TextBox x:Name="AutoStopMinutesBox" Text="10" Width="70" Margin="6,0,0,0" />
-                                        </DockPanel>
+                                        <CheckBox x:Name="AutoStopCheck" Content="Stop forgotten recordings after 10 minutes of silence" IsChecked="True" Margin="0,6,0,0" />
                                         <TextBlock Text="Audio after transcription" Margin="0,12,0,2" />
                                         <ComboBox x:Name="AudioRetentionBox" SelectedIndex="0">
                                             <ComboBoxItem Content="Keep original (WAV)" />
@@ -589,62 +581,17 @@
                                             <ComboBoxItem Content="Delete audio" />
                                         </ComboBox>
                                         <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Applies to new recordings and imports. Re-generating never changes the audio." />
-                                        <TextBlock Text="Theme" Margin="0,12,0,2" />
-                                        <ComboBox x:Name="ThemeBox" SelectedIndex="0" SelectionChanged="OnThemeChanged">
-                                            <ComboBoxItem Content="System" />
-                                            <ComboBoxItem Content="Light" />
-                                            <ComboBoxItem Content="Dark" />
-                                        </ComboBox>
-                                        <TextBlock Text="Experimental" FontWeight="SemiBold" Margin="0,16,0,2" />
-                                        <CheckBox x:Name="SmartSearchCheck" Content="Smart search" Checked="OnSmartSearchToggled" Unchecked="OnSmartSearchToggled" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Finds meetings by meaning, not just by words: &quot;budget cuts&quot; also finds the meeting where you reduced marketing spend, in any language. Uses a small model in Ollama on this PC (about 300 MB of memory, only while reading or searching). Meetings are read once in the background, with pauses, and never while recording or processing." />
-                                        <StackPanel x:Name="SmartSearchPanel" Visibility="Collapsed" Margin="28,4,0,0">
-                                            <TextBlock x:Name="SmartSearchStatus" FontSize="12" TextWrapping="Wrap" />
-                                            <TextBlock x:Name="SmartSearchProgress" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                                <ui:Button x:Name="SmartDownloadButton" Content="Download model" Appearance="Primary" Margin="0,0,6,0"
-                                                           Visibility="Collapsed" Click="OnDownloadSmartModel" />
-                                                <ui:Button Content="Refresh" AutomationProperties.Name="Refresh smart search" Click="OnCheckSmartModel" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </ScrollViewer>
-                            </TabItem>
-                            <TabItem Header="Transcription">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel Margin="4,8,12,4">
-                                        <CheckBox x:Name="TranscribeCheck" Content="Transcribe recordings" IsChecked="True" Checked="OnStageToggled" Unchecked="OnStageToggled" />
+                                        <TextBlock Text="Transcription" FontSize="14" FontWeight="SemiBold" Margin="0,20,0,2" />
                                         <TextBlock x:Name="TranscribeNote" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" Foreground="#FF8C00" />
-                                        <TextBlock Text="Speech model" Margin="0,12,0,2" />
+                                        <TextBlock Text="Speech model" Margin="0,4,0,2" />
                                         <DockPanel>
-                                            <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseModel" />
+                                            <ui:Button x:Name="DownloadButton" Content="Download" Appearance="Primary" DockPanel.Dock="Right" Margin="6,0,0,0" Visibility="Collapsed" Click="OnDownloadModel" />
                                             <ComboBox x:Name="ModelBox" DisplayMemberPath="Name" SelectedValuePath="Path" SelectionChanged="OnModelChanged" />
                                         </DockPanel>
-                                        <TextBlock Text="Download a model" Margin="0,12,0,2" />
-                                        <DockPanel>
-                                            <ui:Button x:Name="DownloadButton" Content="Download" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnDownloadModel" />
-                                            <ComboBox x:Name="ModelPicker" SelectionChanged="OnDownloadChoiceChanged" />
-                                        </DockPanel>
                                         <TextBlock x:Name="ModelInfoText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
-                                        <TextBlock x:Name="ModelAdviceText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
-                                        <ui:Button x:Name="PresetButton" Content="Best quality for Ukrainian" Margin="0,8,0,0" Click="OnUkrainianPreset" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Downloads large-v3 (about 3 GB) and uses it for Ukrainian meetings. The most accurate, but slow on most PCs." />
                                         <ProgressBar x:Name="DownloadProgress" Height="4" Minimum="0" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed" />
                                         <TextBlock x:Name="DownloadText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
-                                        <TextBlock Text="Model per language (optional)" Margin="0,12,0,2" />
-                                        <StackPanel x:Name="LanguageModelsPanel" />
-                                        <ui:Button Content="Add language" Margin="0,4,0,0" Click="OnAddLanguageModel" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Other languages use the speech model above." />
-                                        <TextBlock Text="Vocabulary hint (optional)" Margin="0,12,0,2" />
-                                        <ui:TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56" VerticalScrollBarVisibility="Auto"
-                                            PlaceholderText="Names, products, jargon - e.g. Kubernetes, Sergii, OKR" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Biases whisper's spelling, and is given to the summary model as the correct spellings." />
-                                    </StackPanel>
-                                </ScrollViewer>
-                            </TabItem>
-                            <TabItem Header="Summary">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel Margin="4,8,12,4">
+                                        <TextBlock Text="Summary" FontSize="14" FontWeight="SemiBold" Margin="0,20,0,4" />
                                         <CheckBox x:Name="SummarizeCheck" Content="Summarize transcripts" IsChecked="True" Checked="OnStageToggled" Unchecked="OnStageToggled" />
                                         <TextBlock x:Name="SummarizeNote" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" Foreground="#FF8C00" />
                                         <TextBlock Text="Engine" Margin="0,12,0,2" />
@@ -660,17 +607,13 @@
                                                 <ui:Button x:Name="GetOllamaButton" Content="Get Ollama" Margin="6,0,0,0" Visibility="Collapsed" Click="OnGetOllama" />
                                             </StackPanel>
                                             <TextBlock Text="Model" Margin="0,12,0,2" />
-                                            <ComboBox x:Name="OllamaModelBox" IsEditable="True" LostFocus="OnSummaryModelChanged" DropDownClosed="OnSummaryModelChanged" />
-                                            <TextBlock Text="Download a model" Margin="0,12,0,2" />
-                                            <DockPanel x:Name="PullPanel" IsEnabled="False">
-                                                <ui:Button Content="Download" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnPullModel" />
-                                                <ComboBox x:Name="PullPicker" IsEditable="True" />
+                                            <DockPanel>
+                                                <ui:Button x:Name="PullButton" Content="Download" Appearance="Primary" DockPanel.Dock="Right" Margin="6,0,0,0" Visibility="Collapsed" Click="OnPullModel" />
+                                                <ComboBox x:Name="OllamaModelBox" IsEditable="True" LostFocus="OnSummaryModelChanged" DropDownClosed="OnSummaryModelChanged" />
                                             </DockPanel>
                                             <ProgressBar x:Name="PullProgress" Height="4" Minimum="0" Maximum="1" Margin="0,6,0,0" Visibility="Collapsed" />
                                             <TextBlock x:Name="PullText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
                                             <TextBlock x:Name="PullAdviceText" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
-                                            <TextBlock Text="Ollama URL" Margin="0,12,0,2" />
-                                            <ui:TextBox x:Name="OllamaUrlBox" Text="http://localhost:11434" />
                                         </StackPanel>
                                         <StackPanel x:Name="ClaudePanel" Visibility="Collapsed">
                                             <TextBlock Text="API key" Margin="0,12,0,2" />
@@ -679,12 +622,53 @@
                                             <TextBlock Text="Model" Margin="0,12,0,2" />
                                             <ui:TextBox x:Name="ClaudeModelBox" Text="claude-opus-4-8" LostFocus="OnSummaryModelChanged" />
                                         </StackPanel>
-                                        <DockPanel Margin="0,14,0,2">
-                                            <ui:Button Content="Reset to default" DockPanel.Dock="Right" Click="OnResetPrompt" />
-                                            <TextBlock x:Name="PromptLabel" Text="Summary prompt" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </DockPanel>
-                                        <ui:TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Kept separately for each summary model. An unedited prompt keeps improving with updates." />
+                                        <Expander x:Name="AdvancedExpander" Header="Advanced" Margin="0,20,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="Subfolder for meetings" Margin="0,4,0,2" />
+                                                <ui:TextBox x:Name="SubfolderBox" PlaceholderText="None - save right in the notes folder" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Changing the folder or subfolder does not move existing notes. The list shows only the notes in the folder chosen here." />
+                                                <ui:Button Content="Use a speech model file…" Margin="0,12,0,0" ToolTip="A whisper model (.bin) you already have" Click="OnBrowseModel" />
+                                                <TextBlock Text="Model per language (optional)" Margin="0,12,0,2" />
+                                                <StackPanel x:Name="LanguageModelsPanel" />
+                                                <ui:Button Content="Add language" Margin="0,4,0,0" Click="OnAddLanguageModel" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Other languages use the speech model above." />
+                                                <ui:Button x:Name="PresetButton" Content="Best quality for Ukrainian" Margin="0,8,0,0" Click="OnUkrainianPreset" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Downloads large-v3 (about 3 GB) and uses it for Ukrainian meetings. The most accurate, but slow on most PCs." />
+                                                <TextBlock Text="Vocabulary hint (optional)" Margin="0,12,0,2" />
+                                                <ui:TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56" VerticalScrollBarVisibility="Auto"
+                                                    PlaceholderText="Names, products, jargon - e.g. Kubernetes, Sergii, OKR" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Biases whisper's spelling, and is given to the summary model as the correct spellings." />
+                                                <DockPanel Margin="0,14,0,2">
+                                                    <ui:Button Content="Reset to default" DockPanel.Dock="Right" Click="OnResetPrompt" />
+                                                    <TextBlock x:Name="PromptLabel" Text="Summary prompt" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <ui:TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Kept separately for each summary model. An unedited prompt keeps improving with updates." />
+                                                <TextBlock Text="Theme" Margin="0,12,0,2" />
+                                                <ComboBox x:Name="ThemeBox" SelectedIndex="0" SelectionChanged="OnThemeChanged">
+                                                    <ComboBoxItem Content="System" />
+                                                    <ComboBoxItem Content="Light" />
+                                                    <ComboBoxItem Content="Dark" />
+                                                </ComboBox>
+                                                <CheckBox x:Name="SmartSearchCheck" Content="Smart search (experimental)" Margin="0,16,0,0" Checked="OnSmartSearchToggled" Unchecked="OnSmartSearchToggled" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Finds meetings by meaning, not just by words: &quot;budget cuts&quot; also finds the meeting where you reduced marketing spend, in any language. Uses a small model in Ollama on this PC (about 300 MB of memory, only while reading or searching). Meetings are read once in the background, with pauses, and never while recording or processing." />
+                                                <StackPanel x:Name="SmartSearchPanel" Visibility="Collapsed" Margin="28,4,0,0">
+                                                    <TextBlock x:Name="SmartSearchStatus" FontSize="12" TextWrapping="Wrap" />
+                                                    <TextBlock x:Name="SmartSearchProgress" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                        <ui:Button x:Name="SmartDownloadButton" Content="Download model" Appearance="Primary" Margin="0,0,6,0"
+                                                                   Visibility="Collapsed" Click="OnDownloadSmartModel" />
+                                                        <ui:Button Content="Refresh" AutomationProperties.Name="Refresh smart search" Click="OnCheckSmartModel" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <CheckBox x:Name="DiagnosticLogCheck" Content="Write diagnostic log" IsChecked="False" Margin="0,16,0,0" Checked="OnDiagnosticLogToggled" Unchecked="OnDiagnosticLogToggled" />
+                                                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Off by default. Records what the app does with your devices and the pipeline (no audio, no transcript) so a problem can be diagnosed." />
+                                                <StackPanel Orientation="Horizontal" Margin="28,6,0,0">
+                                                    <ui:Button Content="Open log folder" Click="OnOpenLogFolder" />
+                                                    <ui:Button Content="Clear log" Margin="6,0,0,0" Click="OnClearLog" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Expander>
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>
@@ -703,12 +687,6 @@
                                             <Run Text="  ·  " />
                                             <Hyperlink NavigateUri="https://github.com/servika/ai-meeting-notes/blob/main/THIRD-PARTY-NOTICES.md" RequestNavigate="OnOpenLink">Credits &amp; licenses</Hyperlink>
                                         </TextBlock>
-                                        <CheckBox x:Name="DiagnosticLogCheck" Content="Write diagnostic log" IsChecked="False" Margin="0,16,0,0" Checked="OnDiagnosticLogToggled" Unchecked="OnDiagnosticLogToggled" />
-                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Off by default. Records what the app does with your devices and the pipeline (no audio, no transcript) so a problem can be diagnosed." />
-                                        <StackPanel Orientation="Horizontal" Margin="28,6,0,0">
-                                            <ui:Button Content="Open log folder" Click="OnOpenLogFolder" />
-                                            <ui:Button Content="Clear log" Margin="6,0,0,0" Click="OnClearLog" />
-                                        </StackPanel>
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>
