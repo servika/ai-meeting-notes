@@ -28,7 +28,7 @@ public class AppSettingsTests : IDisposable
     {
         var s = AppSettings.ForNewInstall() with
         {
-            Vault = "/v", Summarize = false, ClaudeKeyProtected = "enc", TrayHintShown = true, UseGpu = true,
+            Vault = "/v", Summarize = false, ClaudeKeyProtected = "enc", TrayHintShown = true, UseGpu = true, GpuVerified = true,
             ModelByLanguage = new() { ["uk"] = "/m" }, PromptOverrides = new() { ["qwen"] = "mine" },
         };
         s.Save(PathOf);

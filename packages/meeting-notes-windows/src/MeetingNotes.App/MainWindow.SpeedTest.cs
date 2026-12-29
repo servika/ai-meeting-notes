@@ -40,6 +40,9 @@ public partial class MainWindow
             var result = new SpeedTestResult(pc, cpu, gpu, problem, await MeasureOllamaAsync(pc, cts.Token));
             var advice = SpeedTest.Advise(result, _transcriptionRates.Learned);
             _speed = (result, advice);
+            GpuCheck.IsEnabled = gpu is not null;
+            if (gpu is null) GpuCheck.IsChecked = false;
+            SaveSettings();
             DiagnosticLog.Write("speed test:\n" + SpeedReport());
             SpeedText.Text = Describe(result, advice);
             SpeedApplyButton.Visibility = SpeedReportButton.Visibility = Visibility.Visible;

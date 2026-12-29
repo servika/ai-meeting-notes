@@ -981,7 +981,8 @@ First release of the standalone macOS app.
 #### Added
 - **Transcribe on the graphics card (experimental).** Works with NVIDIA, AMD and Intel
   cards and makes the most accurate model, `large-v3`, practical on a powerful laptop. Off
-  by default: switch it on under **Settings → Advanced**, or let the test below decide. On a
+  by default, and available only after the test below has seen your card recognize speech
+  correctly; then **Use these models** or **Settings → Advanced** switches it on. On a
   laptop with two graphics chips the stronger one is used. If the card fails or returns
   nothing, the processor transcribes the meeting instead, and the app says so.
 - **Test this PC**, in Settings. Times speech recognition with and without the graphics

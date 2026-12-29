@@ -60,7 +60,8 @@ public partial class MainWindow
         ApplyDiagnosticLogSetting();
         _trayHintShown = s.TrayHintShown;
         SmartSearchCheck.IsChecked = s.SmartSearch;
-        GpuCheck.IsChecked = s.UseGpu;
+        GpuCheck.IsEnabled = s.GpuVerified;
+        GpuCheck.IsChecked = s.UseGpu && s.GpuVerified;
         _collapsedFolders = [.. s.CollapsedFolders ?? []];
         _asFolders = s.MeetingsAsFolders;
         (_asFolders ? FolderViewToggle : ListViewToggle).IsChecked = true;
@@ -83,7 +84,8 @@ public partial class MainWindow
             DetectMeetings = DetectMeetingsCheck.IsChecked == true,
             DiagnosticLog = DiagnosticLogCheck.IsChecked == true, VocabularyHint = VocabularyBox.Text,
             ModelByLanguage = LanguageModels(), PromptOverrides = _promptOverrides, TrayHintShown = _trayHintShown,
-            MeetingsAsFolders = _asFolders, SmartSearch = _smartSearch, UseGpu = GpuCheck.IsChecked == true, CollapsedFolders = [.. _collapsedFolders],
+            MeetingsAsFolders = _asFolders, SmartSearch = _smartSearch, UseGpu = GpuCheck.IsChecked == true, GpuVerified = GpuCheck.IsEnabled,
+            CollapsedFolders = [.. _collapsedFolders],
         };
         try { s.Save(SettingsPath); }
         catch (Exception ex)

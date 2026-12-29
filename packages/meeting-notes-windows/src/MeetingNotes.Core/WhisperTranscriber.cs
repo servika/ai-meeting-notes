@@ -137,6 +137,9 @@ public sealed class WhisperTranscriber(
             CreateNoWindow = true,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        // Only the graphics card build reads this. With the KHR_coopmat shortcut, a driver gave wrong
+        // but sensible-looking words (Mesa 26.3, seen in CI). NVIDIA's own coopmat2 isn't affected.
+        psi.Environment["GGML_VK_DISABLE_COOPMAT"] = "1";
 
         using var proc = new Process { StartInfo = psi };
         try { proc.Start(); }

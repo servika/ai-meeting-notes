@@ -136,6 +136,7 @@ jobs:
           New-ItemProperty -Path $key -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
           $env:VK_LOADER_DEBUG = "error,driver"
           $env:GGML_VK_VISIBLE_DEVICES = "0"
+          $env:GGML_VK_DISABLE_COOPMAT = "1"   # as the app does (WhisperTranscriber.cs)
           $log = & publish/app/vendor/gpu/whisper-cli.exe -m $env:MN_MODEL -f publish/app/speed-test.wav -l en 2>&1 | Out-String
           $code = $LASTEXITCODE
           Remove-ItemProperty -Path $key -Name $icd   # the app tests below run without a card

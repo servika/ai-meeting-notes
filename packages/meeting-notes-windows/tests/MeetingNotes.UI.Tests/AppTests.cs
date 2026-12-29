@@ -32,7 +32,7 @@ public sealed class AppTests : IDisposable
             Vault = _vault, MeetingsSubfolder = "Meetings", Language = "English",
             Model = Environment.GetEnvironmentVariable("MN_MODEL"),
             Engine = 1, OllamaModel = "qwen2.5:7b", DiagnosticLog = true,
-            UseGpu = true,   // the runner has no card: every transcript here also proves the fallback
+            UseGpu = true, GpuVerified = true,   // the runner has no card: every transcript here also proves the fallback
         }));
     }
 
@@ -108,9 +108,8 @@ public sealed class AppTests : IDisposable
         app.Click("SpeedReportButton");
         Until("the report to be copied", () => app.Get("SpeedReportButton").Name == "Copied");
         app.Expand("AdvancedExpander");
-        app.SetChecked("GpuCheck", true);
-        app.ClickNamed("Done");
-        Until("the switch to be saved", () => File.ReadAllText(SettingsPath).Contains("\"UseGpu\":true"));
+        Assert.False(app.Get("GpuCheck").IsEnabled);   // the test couldn't confirm a card
+        Assert.Contains("\"GpuVerified\":false", File.ReadAllText(SettingsPath));
     }
 
     [Fact]

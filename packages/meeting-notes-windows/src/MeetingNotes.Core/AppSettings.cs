@@ -39,6 +39,11 @@ public sealed record AppSettings
     public bool SmartSearch { get; init; }
     /// <summary>Experimental: transcribe on the graphics card.</summary>
     public bool UseGpu { get; init; }
+    /// <summary>
+    /// "Test this PC" saw this card recognize the test recording correctly. Without that it isn't
+    /// used: a faulty driver can produce sensible-looking but wrong words, which nothing later catches.
+    /// </summary>
+    public bool GpuVerified { get; init; }
     public List<string>? CollapsedFolders { get; init; }
     public string VocabularyHint { get; init; } = "";
     public Dictionary<string, string>? ModelByLanguage { get; init; }
