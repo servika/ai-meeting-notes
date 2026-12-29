@@ -18,7 +18,6 @@ public sealed record AppSettings
     /// <summary>Folder under <see cref="Vault"/> the notes go to; "" = the vault itself.</summary>
     public string MeetingsSubfolder { get; init; } = "";
     public string Model { get; init; } = "";
-    public string Whisper { get; init; } = "";
     public string Language { get; init; } = "auto";
     public bool Transcribe { get; init; } = true;
     public bool Summarize { get; init; } = true;

@@ -45,7 +45,7 @@ jobs:
 
       - name: Verify whisper-cli is bundled
         shell: pwsh
-        run: if (-not (Test-Path src/MeetingNotes.App/vendor/whisper-cli.exe)) { throw "whisper-cli.exe missing from vendor/" }; if (-not (Test-Path src/MeetingNotes.App/vendor/ggml-silero-v5.1.2.bin)) { throw "VAD model missing from vendor/" }
+        run: if (-not (Test-Path src/MeetingNotes.App/vendor/whisper-cli.exe)) { throw "whisper-cli.exe missing from vendor/" }; if (-not (Test-Path src/MeetingNotes.App/vendor/ggml-silero-v5.1.2.bin)) { throw "VAD model missing from vendor/" }; foreach ($f in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll") { if (-not (Test-Path "src/MeetingNotes.App/vendor/$f")) { throw "$f missing - whisper-cli would not start on a clean PC" } }
 
       - name: Publish (self-contained win-x64)
         run: dotnet publish src/MeetingNotes.App -c Release -r win-x64 --self-contained -p:Version=${{ steps.ver.outputs.version }} -o publish/app

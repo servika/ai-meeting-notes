@@ -20,6 +20,8 @@ struct MeetingDetail: View {
 	let onCancel: () -> Void
 	/// Persist the meeting's `## My notes` section (the user's own notes).
 	let onSaveNotes: (String) -> Void
+	/// Everyone from all meetings, to choose participants from.
+	let peopleChoices: [String]
 	/// Persist the meeting's participants (`people:` frontmatter).
 	let onSavePeople: ([String]) -> Void
 	/// List the meetings a participant took part in.
@@ -288,6 +290,7 @@ struct MeetingDetail: View {
 			TextField("Participants (comma-separated)", text: $peopleDraft)
 				.textFieldStyle(.roundedBorder)
 				.onSubmit { savePeople() }
+			PeoplePicker(text: $peopleDraft, choices: peopleChoices, onPick: savePeople)
 			if peopleChanged {
 				Button("Save") { savePeople() }.controlSize(.small)
 			}

@@ -83,6 +83,7 @@ jobs:
           ./scripts/build-app.ps1
           if (-not (Test-Path publish/AI-Meeting-Notes-Setup.exe)) { throw "no installer built" }
           if (-not (Test-Path publish/app/whisper-cli.exe) -and -not (Test-Path publish/app/vendor/whisper-cli.exe)) { throw "whisper-cli not bundled" }
+          foreach ($f in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll") { if (-not (Test-Path "publish/app/vendor/$f")) { throw "$f missing - whisper-cli would not start on a clean PC" } }
           dotnet build tests/MeetingNotes.UI.Tests -c Release
           if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory -Force $env:RUNNER_TEMP/mn | Out-Null

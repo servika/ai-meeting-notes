@@ -9,8 +9,11 @@ namespace MeetingNotes.UI.Tests;
 [Trait("Suite", "Upgrade")]
 public sealed class UpgradeTests
 {
-    private static readonly string Exe = Path.Combine(
+    // Up to 0.17.2 Setup installed for all users; since 0.17.3 for the current user.
+    private static readonly string OldExe = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AI Meeting Notes", "MeetingNotes.App.exe");
+    private static readonly string Exe = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "AI Meeting Notes", "MeetingNotes.App.exe");
 
     private static int Install(string variable)
     {
@@ -48,7 +51,7 @@ public sealed class UpgradeTests
         var note = File.ReadAllText(notePath);
 
         Assert.Equal(0, Install("MN_OLD_SETUP"));
-        using (var old = new AppDriver(Exe))
+        using (var old = new AppDriver(OldExe))
         {
             WaitFor("the old Settings button", () => old.Main!.FindFirstDescendant(c =>
                 c.ByName("Settings").And(c.ByControlType(ControlType.Text)))).Parent.AsButton().Invoke();
@@ -62,6 +65,7 @@ public sealed class UpgradeTests
         }
 
         Assert.Equal(0, Install("MN_NEW_SETUP"));
+        Assert.False(File.Exists(OldExe), "the old version is still installed");
         Assert.StartsWith(Environment.GetEnvironmentVariable("MN_NEW_VERSION")!,
             FileVersionInfo.GetVersionInfo(Exe).ProductVersion);
 
@@ -76,6 +80,9 @@ public sealed class UpgradeTests
         app.Tab("Transcription");
         Assert.Equal("Kubernetes", app.Value("VocabularyBox"));
         app.ClickNamed("Done");
+        // 0.11.0 saved the full path of its own whisper-cli, which went away with it.
+        Assert.DoesNotContain("whisper-cli", File.ReadAllText(SettingsPath));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(Exe)!, "vendor", "whisper-cli.exe")), "whisper-cli isn't installed");
         // The old prompt may belong to another summary model than the one now shown.
         Assert.Contains("My old prompt", File.ReadAllText(SettingsPath));
         Assert.Equal(note, File.ReadAllText(notePath));

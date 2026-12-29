@@ -14,6 +14,13 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
+### [0.50.0] - 2026-12-29
+
+#### Added
+- **Choose participants from a list.** The arrow next to the Participants field lists
+  everyone from your other meetings: tick names instead of typing them again. It works
+  while recording, under a meeting's title and when importing audio.
+
 ### [0.49.1] - 2026-12-23
 
 #### Fixed
@@ -968,6 +975,29 @@ First release of the standalone macOS app.
 ---
 
 ## Windows app
+
+### [0.18.0] - 2026-12-29
+
+#### Added
+- **Choose participants from a list.** The arrow next to the Participants field lists
+  everyone from your other meetings: tick names instead of typing them again. It works
+  while recording, under a meeting's title and when importing audio.
+
+#### Fixed
+- **Transcription works again after updating from 0.17.2 or earlier.** It failed with
+  "An error occurred trying to start process ... whisper-cli.exe": since 0.17.3 the app
+  installs in a different folder, but Settings still pointed to the old one. The app now
+  always uses the copy it comes with. Recordings that failed this way are kept: select the
+  meeting and click **Re-generate**.
+- **Transcription works on PCs without the Microsoft Visual C++ runtime.** The app now
+  comes with the files `whisper-cli.exe` needs from it.
+
+#### Changed
+- If the speech recognition program is missing or blocked, for example by an antivirus,
+  the message now says so and what to do.
+
+#### Removed
+- **The `whisper-cli.exe` path in Settings.** There is nothing to set up there any more.
 
 ### [0.17.5] - 2026-12-28
 

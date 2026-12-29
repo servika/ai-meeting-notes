@@ -32,7 +32,7 @@ $pubRoot = Join-Path $root "publish"
 Write-Host "Building AI Meeting Notes (Windows) $version"
 
 # Bundle whisper-cli.exe so it ships next to the app (optional - don't fail the
-# build if the release lookup hiccups; users can still point at their own copy).
+# build if the release lookup hiccups; the app then looks for it on PATH).
 try { & (Join-Path $PSScriptRoot "setup-whisper.ps1") } catch {
     Write-Warning "whisper-cli bundling skipped: $_"
 }

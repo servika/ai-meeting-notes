@@ -7,6 +7,7 @@ import AppKit
 struct ImportAudioSheet: View {
 	@EnvironmentObject var settings: AppSettings
 	@State var request: RecordingController.ImportRequest
+	let peopleChoices: [String]
 	let onImport: (RecordingController.ImportRequest) -> Void
 	@Environment(\.dismiss) private var dismiss
 	@State private var peopleText = ""
@@ -21,7 +22,13 @@ struct ImportAudioSheet: View {
 				Picker("Language", selection: $settings.language) {
 					ForEach(meetingLanguages, id: \.code) { Text($0.name).tag($0.code) }
 				}
-				TextField("Participants", text: $peopleText, prompt: Text("Comma-separated (optional)"))
+				LabeledContent("Participants") {
+					HStack(spacing: 6) {
+						TextField("Participants", text: $peopleText, prompt: Text("Comma-separated (optional)"))
+							.labelsHidden()
+						PeoplePicker(text: $peopleText, choices: peopleChoices)
+					}
+				}
 			}
 			.formStyle(.grouped)
 			Text("The file is copied into your notes folder and processed like a recording; the original stays where it is. One mixed track has no You / Them split, so lines are labeled Speaker.")

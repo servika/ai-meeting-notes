@@ -36,6 +36,16 @@ public class PeopleTests : IDisposable
         Assert.Equal(names, NoteFormat.People(n));
     }
 
+    // Same cases as macOS (PeopleTests.swift).
+    [Theory]
+    [InlineData("", "Alice")]
+    [InlineData("Bob", "Bob, Alice")]
+    [InlineData("Carol, ali", "Carol, Alice")]      // completes what was started
+    [InlineData("Al", "Al, Alice")]                 // Al is somebody else
+    [InlineData("alice, Bob", "Bob")]               // picked again: removed
+    public void Picking_a_name_adds_completes_or_removes_it(string typed, string expected) =>
+        Assert.Equal(expected, MeetingPeople.Toggled("Alice", typed, ["Al", "Alice", "Bob"]));
+
     [Fact]
     public void Reads_inline_lists_and_scalars()
     {

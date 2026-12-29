@@ -34,7 +34,7 @@
     Bundle a self-contained whisper-cli.exe (and any VAD/model files) dropped into
     vendor/ by scripts/setup-whisper.ps1, so the app finds it next to its exe via
     ModelDownloader.ResolveWhisperCli() with no PATH setup. Optional - when absent
-    the user just points the whisper-cli.exe path at their own copy in Settings.
+    the app looks for whisper-cli.exe on PATH.
   -->
   <ItemGroup>
     <Content Include="vendor\**" CopyToOutputDirectory="PreserveNewest" Condition="Exists('vendor')" />

@@ -475,7 +475,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         try
         {
             var pipeline = new MeetingPipeline(
-                new WhisperTranscriber(WhisperBox.Text,
+                new WhisperTranscriber(ModelDownloader.ResolveWhisperCli(),
                     (src, dst) => AudioImporter.ConvertToWhisperWav(src, dst),
                     ModelDownloader.ResolveVadModel()),
                 new Summarizer(_http),
@@ -726,7 +726,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         Label("Participants (comma-separated, optional)");
         var people = new TextBox();
-        stack.Children.Add(people);
+        var peopleRow = new DockPanel();
+        var choose = new Button { Content = "Choose…", Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 4, 8, 4) };
+        choose.Click += (_, _) => ChoosePeople(choose, people);
+        DockPanel.SetDock(choose, Dock.Right);
+        peopleRow.Children.Add(choose);
+        peopleRow.Children.Add(people);
+        stack.Children.Add(peopleRow);
 
         stack.Children.Add(new TextBlock
         {

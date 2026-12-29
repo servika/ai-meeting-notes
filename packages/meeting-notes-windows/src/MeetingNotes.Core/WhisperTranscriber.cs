@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace MeetingNotes.Core;
@@ -86,6 +87,9 @@ public sealed class WhisperTranscriber(
         return Transcriber.ParseSegments(await File.ReadAllTextAsync(jsonPath, ct), speaker);
     }
 
+    private const int FileNotFound = 2;   // ERROR_FILE_NOT_FOUND, and ENOENT
+    private const int DllNotFound = unchecked((int)0xC0000135);   // STATUS_DLL_NOT_FOUND
+
     /// <summary>Returns what the process wrote to stderr; throws when it fails.</summary>
     private static async Task<string> RunAsync(string exe, IReadOnlyList<string> args,
         IProgress<double>? progress, CancellationToken ct)
@@ -100,7 +104,16 @@ public sealed class WhisperTranscriber(
         foreach (var a in args) psi.ArgumentList.Add(a);
 
         using var proc = new Process { StartInfo = psi };
-        proc.Start();
+        try { proc.Start(); }
+        catch (Win32Exception ex)
+        {
+            DiagnosticLog.Exception($"whisper: start {exe}", ex);
+            throw new InvalidOperationException(ex.NativeErrorCode == FileNotFound
+                ? "The speech recognition program (whisper-cli) is missing. Install AI Meeting Notes again. "
+                    + "If it goes missing again, check whether your antivirus removed it."
+                : $"The speech recognition program (whisper-cli) couldn't start: {ex.Message.TrimEnd('.')}. "
+                    + "Your antivirus may be blocking it.", ex);
+        }
 
         // Read stdout and stderr concurrently to prevent pipe-buffer deadlocks.
         // whisper-cli writes progress/logs to both streams; if either fills the
@@ -119,6 +132,10 @@ public sealed class WhisperTranscriber(
             try { proc.Kill(entireProcessTree: true); } catch { /* already gone */ }
             throw;
         }
+        if (proc.ExitCode == DllNotFound)
+            throw new InvalidOperationException(
+                "The speech recognition program (whisper-cli) can't start because some of its files are missing. "
+                + "Install AI Meeting Notes again.");
         if (proc.ExitCode != 0)
         {
             var stderr = stderrTask.Result;

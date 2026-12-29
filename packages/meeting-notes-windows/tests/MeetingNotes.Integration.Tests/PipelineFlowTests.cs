@@ -106,6 +106,21 @@ public class PipelineFlowTests : VaultFixture
     }
 
     [Fact]
+    public async Task A_missing_whisper_binary_says_what_to_do_and_leaves_the_audio_alone()
+    {
+        WriteTracks();
+        var model = Path.Combine(Dir, "any-model.bin");
+        File.WriteAllText(model, "");
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new WhisperTranscriber(Path.Combine(Dir, "gone", "whisper-cli.exe"))
+                .TranscribeAsync(SystemTrack, model, "Them"));
+
+        Assert.Contains("(whisper-cli) is missing. Install AI Meeting Notes again.", ex.Message);
+        Assert.True(File.Exists(SystemTrack));
+    }
+
+    [Fact]
     public async Task A_failing_summary_engine_still_saves_the_transcript_and_reports_the_failure()
     {
         WriteTracks();

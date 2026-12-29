@@ -52,6 +52,19 @@ if (-not $cli) { throw "whisper-cli.exe not found in the release zip." }
 Copy-Item $cli.FullName -Destination $vendor -Force
 Get-ChildItem -Path $cli.Directory -Filter "*.dll" | Copy-Item -Destination $vendor -Force
 
+# whisper-cli and its DLLs need the Visual C++ runtime, which a clean Windows doesn't have.
+# Ship it next to them, from Visual Studio's redistributable folder.
+$runtime = "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll"
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$redist = if (Test-Path $vswhere) {
+    & $vswhere -latest -products * -find "VC\Redist\MSVC\*\x64\Microsoft.VC*\*.dll"
+}
+foreach ($name in $runtime) {
+    $dll = $redist | Where-Object { (Split-Path $_ -Leaf) -eq $name } | Select-Object -Last 1
+    if ($dll) { Copy-Item $dll -Destination $vendor -Force }
+    else { Write-Warning "$name not found: this build needs the Visual C++ Redistributable installed on the user's PC." }
+}
+
 # Silero VAD model (~0.9 MB): lets whisper skip non-speech. Same file as the macOS app.
 $vad = Join-Path $vendor "ggml-silero-v5.1.2.bin"
 if (-not (Test-Path $vad)) {

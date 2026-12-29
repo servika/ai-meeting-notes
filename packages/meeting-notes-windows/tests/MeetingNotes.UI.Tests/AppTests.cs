@@ -215,6 +215,14 @@ public sealed class AppTests : IDisposable
         Until("the other filter", () => app.Find("PersonFilterText")?.Name == "With Bob Smith" && !app.Shows("Hiring"));
         Shot("filtered by participant");
 
+        app.Click("ChoosePeopleButton");
+        Shot("choose participants");
+        app.Menu("Bob Smith");   // was ticked
+        Until("the name to go", () => app.Value("PeopleBox") == "Alice");
+        app.Menu("Bob Smith");
+        Until("the name to be back and saved", () => app.Value("PeopleBox") == "Alice, Bob Smith"
+            && File.ReadAllText(Path.Combine(Meetings, "Budget.md")).Contains("person/Bob"));
+
         app.Type("PeopleBox", "Alice, Carol");
         app.Click("SavePeopleButton");
         Until("the tags", () => File.ReadAllText(Path.Combine(Meetings, "Budget.md")).Contains("tags: [meeting, person/Alice, person/Carol]"));

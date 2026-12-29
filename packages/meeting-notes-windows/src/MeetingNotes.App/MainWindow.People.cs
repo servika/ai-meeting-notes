@@ -41,6 +41,37 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
+    private void OnChoosePeople(object sender, RoutedEventArgs e) =>
+        ChoosePeople(ChoosePeopleButton, PeopleBox, () => OnSavePeople(sender, e));
+
+    private void OnChooseRecordPeople(object sender, RoutedEventArgs e) =>
+        ChoosePeople(ChooseRecordPeopleButton, RecordPeopleBox, SaveRecordingPeople);
+
+    /// <summary>
+    /// List everyone from the other meetings, to tick instead of typing the names again.
+    /// The list stays open, so several can be ticked in one go.
+    /// </summary>
+    private void ChoosePeople(UIElement button, System.Windows.Controls.TextBox box, Action? picked = null)
+    {
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom, MaxHeight = 400 };
+        var choices = MeetingPeople.Choices(_allMeetings);
+        var listed = NoteFormat.ParsePeopleInput(box.Text);
+        foreach (var name in choices)
+        {
+            // "_" would be taken for a keyboard shortcut.
+            var item = Item(name.Replace("_", "__"), (_, _) =>
+            {
+                box.Text = MeetingPeople.Toggled(name, box.Text, choices);
+                picked?.Invoke();
+            });
+            item.IsCheckable = item.StaysOpenOnClick = true;
+            item.IsChecked = listed.Contains(name, StringComparer.OrdinalIgnoreCase);
+            menu.Items.Add(item);
+        }
+        if (choices.Count == 0) menu.Items.Add(Item("People you add to meetings will be listed here", (_, _) => { }, false));
+        menu.IsOpen = true;
+    }
+
     /// <summary>Offer the participants whose name is being typed in the search box.</summary>
     private void ShowPersonSuggestions(string query)
     {

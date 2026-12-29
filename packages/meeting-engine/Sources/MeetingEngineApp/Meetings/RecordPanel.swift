@@ -109,6 +109,8 @@ struct RecordPanel: View {
 						.textFieldStyle(.roundedBorder)
 						.focused($peopleFieldFocused)
 						.onSubmit { controller.saveRecordingPeople() }
+					PeoplePicker(text: $controller.recordingPeopleDraft,
+						choices: MeetingPeople.choices(in: store.meetings)) { controller.saveRecordingPeople() }
 					if controller.recordingPeopleChanged {
 						Button("Save") { controller.saveRecordingPeople() }.controlSize(.small)
 					}
@@ -185,7 +187,7 @@ struct RecordPanel: View {
 		}
 		.onReceive(NotificationCenter.default.publisher(for: .importAudio)) { _ in pickImport() }
 		.sheet(item: $importRequest) { request in
-			ImportAudioSheet(request: request) { controller.importAudio($0) }
+			ImportAudioSheet(request: request, peopleChoices: MeetingPeople.choices(in: store.meetings)) { controller.importAudio($0) }
 				.environmentObject(settings)
 		}
 	}

@@ -31,7 +31,6 @@ public partial class MainWindow
         VaultBox.Text = s.Vault;
         SubfolderBox.Text = s.MeetingsSubfolder;
         LanguageBox.Text = s.Language;
-        WhisperBox.Text = s.Whisper.Length > 0 ? s.Whisper : ModelDownloader.ResolveWhisperCli();
         var installed = ModelDownloader.Available.FirstOrDefault(ModelDownloader.IsInstalled);
         ShowModel(s.Model.Length > 0 || installed is null ? s.Model : ModelDownloader.ModelPath(installed));
         TranscribeCheck.IsChecked = s.Transcribe;
@@ -76,7 +75,7 @@ public partial class MainWindow
         var s = new AppSettings
         {
             Vault = VaultBox.Text, MeetingsSubfolder = SubfolderBox.Text,
-            Model = ModelPath, Whisper = WhisperBox.Text, Language = LanguageBox.Text,
+            Model = ModelPath, Language = LanguageBox.Text,
             Transcribe = TranscribeCheck.IsChecked == true, Summarize = SummarizeCheck.IsChecked == true,
             Engine = UsesClaude ? AppSettings.EngineClaude : AppSettings.EngineOllama,
             OllamaUrl = OllamaUrlBox.Text, OllamaModel = OllamaModelBox.Text, ClaudeModel = ClaudeModelBox.Text,
@@ -201,12 +200,6 @@ public partial class MainWindow
     {
         var dlg = new OpenFileDialog { Filter = "Whisper model (*.bin)|*.bin|All files|*.*" };
         if (dlg.ShowDialog() == true) ShowModel(dlg.FileName);
-    }
-
-    private void OnBrowseWhisper(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFileDialog { Filter = "whisper-cli (*.exe)|*.exe|All files|*.*" };
-        if (dlg.ShowDialog() == true) WhisperBox.Text = dlg.FileName;
     }
 
     private void OnDownloadChoiceChanged(object sender, SelectionChangedEventArgs e) =>

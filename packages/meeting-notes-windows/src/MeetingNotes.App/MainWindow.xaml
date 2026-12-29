@@ -237,9 +237,14 @@
                         <!-- Personal notes while recording: one line at a time, each
                              stamped with the meeting clock into the note's ## My notes -->
                         <StackPanel x:Name="PersonalNotePanel" Visibility="Collapsed" Margin="0,8,0,0">
-                            <ui:TextBox x:Name="RecordPeopleBox" Margin="0,0,0,6"
-                                        PlaceholderText="Participants (comma-separated, Enter)"
-                                        KeyDown="OnRecordPeopleKeyDown" LostFocus="OnRecordPeopleLostFocus" />
+                            <DockPanel Margin="0,0,0,6">
+                                <ui:Button x:Name="ChooseRecordPeopleButton" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0" Focusable="False"
+                                           AutomationProperties.Name="Choose participants" ToolTip="Choose from people in your other meetings" Click="OnChooseRecordPeople">
+                                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE70D;" FontSize="12" />
+                                </ui:Button>
+                                <ui:TextBox x:Name="RecordPeopleBox" PlaceholderText="Participants (comma-separated, Enter)"
+                                            KeyDown="OnRecordPeopleKeyDown" LostFocus="OnRecordPeopleLostFocus" />
+                            </DockPanel>
                             <ui:TextBox x:Name="PersonalNoteBox" PlaceholderText="Add a note… (Enter)"
                                         KeyDown="OnPersonalNoteKeyDown" />
                             <TextBlock x:Name="PersonalNoteCount" FontSize="11" Margin="0,2,0,0"
@@ -443,6 +448,10 @@
                                        Margin="0,0,8,0" ToolTip="Participants - saved as people: in the note, given to transcription and the summary"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <ui:Button x:Name="SavePeopleButton" DockPanel.Dock="Right" Content="Save" Margin="6,0,0,0" Click="OnSavePeople" />
+                            <ui:Button x:Name="ChoosePeopleButton" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0" Focusable="False"
+                                       AutomationProperties.Name="Choose participants" ToolTip="Choose from people in your other meetings" Click="OnChoosePeople">
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE70D;" FontSize="12" />
+                            </ui:Button>
                             <ui:TextBox x:Name="PeopleBox" PlaceholderText="Participants (comma-separated)"
                                         KeyDown="OnPeopleKeyDown" />
                         </DockPanel>
@@ -630,11 +639,6 @@
                                         <ui:TextBox x:Name="VocabularyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56" VerticalScrollBarVisibility="Auto"
                                             PlaceholderText="Names, products, jargon - e.g. Kubernetes, Sergii, OKR" />
                                         <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Biases whisper's spelling, and is given to the summary model as the correct spellings." />
-                                        <TextBlock Text="whisper-cli.exe" Margin="0,12,0,2" />
-                                        <DockPanel>
-                                            <ui:Button Content="Browse…" DockPanel.Dock="Right" Margin="6,0,0,0" Click="OnBrowseWhisper" />
-                                            <ui:TextBox x:Name="WhisperBox" />
-                                        </DockPanel>
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>

@@ -49,6 +49,14 @@ final class PeopleTests: XCTestCase {
 		XCTAssertEqual(RecordingController.parsePeopleInput(" Alice, bob ;\nALICE,, Bob "), ["Alice", "bob"])
 	}
 
+	// Same cases as Windows (PeopleTests.cs).
+	func testPickingANameAddsCompletesOrRemovesIt() {
+		for (typed, expected) in [("", "Alice"), ("Bob", "Bob, Alice"), ("Carol, ali", "Carol, Alice"),
+			("Al", "Al, Alice"), ("alice, Bob", "Bob")] {
+			XCTAssertEqual(MeetingPeople.toggled("Alice", in: typed, choices: ["Al", "Alice", "Bob"]), expected, typed)
+		}
+	}
+
 	func testWhisperHintAddsNames() {
 		XCTAssertEqual(RecordingController.whisperHint(vocabulary: "Kubernetes, OKR", people: ["Alice", "Bob"]),
 			"Kubernetes, OKR. Alice, Bob")

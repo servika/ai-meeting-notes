@@ -128,6 +128,7 @@ struct ContentView: View {
 					onDelete: { store.delete(meeting); selection = nil },
 					onCancel: { controller.cancelProcessing() },
 					onSaveNotes: { notes in store.savePersonalNotes(notes, for: meeting) },
+					peopleChoices: MeetingPeople.choices(in: store.meetings),
 					onSavePeople: { people in store.savePeople(people, for: meeting) },
 					onShowPerson: { personFilter = $0 })
 			} else if settings.meetingsDirURL == nil {
