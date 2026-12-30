@@ -1004,6 +1004,11 @@ First release of the standalone macOS app.
   A voice print can identify somebody, so ask for their consent. Prints are kept only for people
   you ticked, on this PC, encrypted for your Windows account.
 
+#### Changed
+- **Transcribe on the graphics card** can be clicked right away. It was greyed out until you had
+  run **Test this PC**, which looked broken. Now switching it on tests the card first, with
+  a spinner and progress, then turns it on or says why the card can't be used.
+
 ### [0.20.0] - 2026-12-29
 
 #### Added

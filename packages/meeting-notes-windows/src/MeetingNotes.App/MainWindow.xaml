@@ -590,6 +590,7 @@
                                         <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Times speech recognition on this PC, with and without the graphics card, and picks the models that suit it. Takes a few minutes and downloads 142 MB, removed afterwards." />
                                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                             <ui:Button x:Name="SpeedTestButton" Content="Test this PC" Click="OnSpeedTest" />
+                                            <ui:ProgressRing x:Name="SpeedSpinner" AutomationProperties.Name="Testing" IsIndeterminate="True" Width="18" Height="18" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
                                             <ui:Button x:Name="SpeedApplyButton" Content="Use these models" Appearance="Primary" Margin="6,0,0,0" Visibility="Collapsed" Click="OnApplySpeedAdvice" />
                                             <ui:Button x:Name="SpeedReportButton" Content="Copy report" Margin="6,0,0,0" Visibility="Collapsed" ToolTip="Hardware and speeds only, nothing about your meetings" Click="OnCopySpeedReport" />
                                         </StackPanel>
@@ -664,8 +665,13 @@
                                                     <ComboBoxItem Content="Light" />
                                                     <ComboBoxItem Content="Dark" />
                                                 </ComboBox>
-                                                <CheckBox x:Name="GpuCheck" Content="Transcribe on the graphics card (experimental)" Margin="0,16,0,0" />
-                                                <TextBlock x:Name="GpuNote" FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Much faster on a PC with a good NVIDIA, AMD or Intel card. Available once Test this PC has seen your card recognize speech correctly. If the card fails, the processor takes over. Summaries aren't affected: Ollama uses the card by itself." />
+                                                <CheckBox x:Name="GpuCheck" Content="Transcribe on the graphics card (experimental)" Margin="0,16,0,0" Checked="OnGpuChecked" />
+                                                <StackPanel x:Name="GpuTestPanel" Orientation="Horizontal" Margin="28,4,0,4" Visibility="Collapsed">
+                                                    <ui:ProgressRing x:Name="GpuSpinner" AutomationProperties.Name="Testing" IsIndeterminate="True" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                    <ProgressBar x:Name="GpuProgress" Width="220" Height="4" Minimum="0" Maximum="1" VerticalAlignment="Center" />
+                                                    <ui:Button Content="Stop" AutomationProperties.Name="Stop testing the card" Margin="8,0,0,0" Click="OnSpeedTest" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="GpuNote" FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Much faster on a PC with a good NVIDIA, AMD or Intel card. The first time you turn it on, your card is tested: that takes a few minutes and downloads 142 MB, removed afterwards. If the card fails, the processor takes over. Summaries aren't affected: Ollama uses the card by itself." />
                                                 <CheckBox x:Name="SpeakersCheck" Content="Recognize speakers (experimental)" Margin="0,16,0,0" Checked="OnSpeakersToggled" Unchecked="OnSpeakersToggled" />
                                                 <TextBlock FontSize="11" TextWrapping="Wrap" Margin="28,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Tells the other participants apart by voice: Them 1, Them 2… Name them with the Speakers button on a meeting. Runs on this PC and can add 10 minutes or more per hour of recording." />
                                                 <StackPanel x:Name="SpeakersPanel" Visibility="Collapsed" Margin="28,4,0,0">

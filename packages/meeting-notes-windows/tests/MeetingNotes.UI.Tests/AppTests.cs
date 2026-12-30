@@ -95,6 +95,17 @@ public sealed class AppTests : IDisposable
         app.Get("SpeedTestButton").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
         app.Click("SpeedTestButton");
         Until("the test to start", () => app.Get("SpeedTestButton").Name == "Stop test");
+        app.Click("SpeedTestButton");
+        Until("the test to stop", () => app.Get("SpeedTestButton").Name == "Test this PC");
+
+        // Asking for the card runs the test too: it's never just greyed out.
+        app.Expand("AdvancedExpander");
+        Assert.True(app.Get("GpuCheck").IsEnabled);
+        app.SetChecked("GpuCheck", true);
+        Until("the card's test to start", () => app.Get("GpuNote").Name.StartsWith("Testing your card first"));
+        app.Get("GpuCheck").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+        app.Named("Stop testing the card", ControlType.Button);   // shown with the spinner while it runs
+        Shot("testing the card");
         WaitFor("the advice", () => app.Find("SpeedApplyButton"), 420);
         Shot("speed test");
         var advice = app.Get("SpeedText").Name;
@@ -107,8 +118,8 @@ public sealed class AppTests : IDisposable
         Until("the advice to be saved", () => File.ReadAllText(SettingsPath).Contains("\"UseGpu\":false"));
         app.Click("SpeedReportButton");
         Until("the report to be copied", () => app.Get("SpeedReportButton").Name == "Copied");
-        app.Expand("AdvancedExpander");
-        Assert.False(app.Get("GpuCheck").IsEnabled);   // the test couldn't confirm a card
+        Assert.False(app.Checked("GpuCheck"));   // the test couldn't confirm a card
+        Assert.StartsWith("Your card can't be used for speech", app.Get("GpuNote").Name);
         Assert.Contains("\"GpuVerified\":false", File.ReadAllText(SettingsPath));
     }
 

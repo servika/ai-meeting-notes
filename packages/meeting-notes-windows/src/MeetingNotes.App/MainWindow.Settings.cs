@@ -63,7 +63,7 @@ public partial class MainWindow
         SpeakersCheck.IsChecked = s.RecognizeSpeakers;
         RememberVoicesCheck.IsChecked = s.RememberVoices;
         ShowSpeakerSettings();
-        GpuCheck.IsEnabled = s.GpuVerified;
+        _gpuVerified = s.GpuVerified;
         GpuCheck.IsChecked = s.UseGpu && s.GpuVerified;
         _collapsedFolders = [.. s.CollapsedFolders ?? []];
         _asFolders = s.MeetingsAsFolders;
@@ -87,7 +87,7 @@ public partial class MainWindow
             DetectMeetings = DetectMeetingsCheck.IsChecked == true,
             DiagnosticLog = DiagnosticLogCheck.IsChecked == true, VocabularyHint = VocabularyBox.Text,
             ModelByLanguage = LanguageModels(), PromptOverrides = _promptOverrides, TrayHintShown = _trayHintShown,
-            MeetingsAsFolders = _asFolders, SmartSearch = _smartSearch, UseGpu = GpuCheck.IsChecked == true, GpuVerified = GpuCheck.IsEnabled,
+            MeetingsAsFolders = _asFolders, SmartSearch = _smartSearch, UseGpu = GpuCheck.IsChecked == true, GpuVerified = _gpuVerified,
             RecognizeSpeakers = SpeakersCheck.IsChecked == true, RememberVoices = RememberVoicesCheck.IsChecked == true,
             CollapsedFolders = [.. _collapsedFolders],
         };

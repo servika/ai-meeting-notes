@@ -12,14 +12,33 @@ public partial class MainWindow
     private CancellationTokenSource? _speedTestCts;
     private (SpeedTestResult Result, SpeedAdvice Advice)? _speed;
 
+    private bool _gpuVerified;   // the test saw this card recognize speech correctly
+    private bool _gpuWanted;     // switch the card on if the running test approves it
+
     private async void OnSpeedTest(object sender, RoutedEventArgs e)
     {
-        if (_speedTestCts is not null) { _speedTestCts.Cancel(); return; }
+        if (_speedTestCts is not null) _speedTestCts.Cancel();
+        else await RunSpeedTestAsync();
+    }
+
+    /// <summary>A card that hasn't been tested yet is tested first, and switched on only if it passes.</summary>
+    private async void OnGpuChecked(object sender, RoutedEventArgs e)
+    {
+        if (_gpuVerified) return;
+        GpuCheck.IsChecked = false;
+        if (IsBusy) { GpuNote.Text = "Your card has to be tested first. Try again when the current recording or processing is finished."; return; }
+        _gpuWanted = true;
+        if (_speedTestCts is null) await RunSpeedTestAsync();
+    }
+
+    private async Task RunSpeedTestAsync()
+    {
+        var outcome = "";
         using var cts = _speedTestCts = new CancellationTokenSource();
         SpeedTestButton.Content = "Stop test";
         SpeedReportButton.Content = "Copy report";
         SpeedApplyButton.Visibility = SpeedReportButton.Visibility = Visibility.Collapsed;
-        SpeedProgress.Visibility = SpeedText.Visibility = Visibility.Visible;
+        SpeedProgress.Visibility = SpeedSpinner.Visibility = SpeedText.Visibility = Visibility.Visible;
         // Its own copy, so the test never adds a model to the user's list.
         var model = Path.Combine(Path.GetTempPath(), "meeting-notes-speed-test.bin");
         try
@@ -40,24 +59,29 @@ public partial class MainWindow
             var result = new SpeedTestResult(pc, cpu, gpu, problem, await MeasureOllamaAsync(pc, cts.Token));
             var advice = SpeedTest.Advise(result, _transcriptionRates.Learned);
             _speed = (result, advice);
-            GpuCheck.IsEnabled = gpu is not null;
+            _gpuVerified = gpu is not null;
             if (gpu is null) GpuCheck.IsChecked = false;
+            else if (_gpuWanted) GpuCheck.IsChecked = true;
+            outcome = gpu is not null ? "✓ Your card passed the test. Meetings are transcribed on it from now on."
+                : $"Your card can't be used for speech: {(problem ?? "it failed the test").TrimEnd('.')}. The processor does the work.";
             SaveSettings();
             DiagnosticLog.Write("speed test:\n" + SpeedReport());
             SpeedText.Text = Describe(result, advice);
             SpeedApplyButton.Visibility = SpeedReportButton.Visibility = Visibility.Visible;
         }
-        catch (OperationCanceledException) { SpeedText.Text = "Test stopped."; }
+        catch (OperationCanceledException) { outcome = SpeedText.Text = "Test stopped."; }
         catch (Exception ex)
         {
             DiagnosticLog.Exception("speed test", ex);
-            SpeedText.Text = "The test failed: " + ex.Message;
+            outcome = SpeedText.Text = "The test failed: " + ex.Message;
         }
         finally
         {
             _speedTestCts = null;
+            if (_gpuWanted) GpuNote.Text = outcome;
+            _gpuWanted = false;
             SpeedTestButton.Content = "Test this PC";
-            SpeedProgress.Visibility = Visibility.Collapsed;
+            SpeedProgress.Visibility = SpeedSpinner.Visibility = GpuTestPanel.Visibility = Visibility.Collapsed;
             foreach (var f in new[] { model, model + ".part" })
                 try { File.Delete(f); } catch { /* best effort */ }
         }
@@ -67,6 +91,10 @@ public partial class MainWindow
             if (_speedTestCts != cts) return;   // a late report
             SpeedProgress.Value = fraction;
             SpeedText.Text = status;
+            if (!_gpuWanted) return;
+            GpuTestPanel.Visibility = Visibility.Visible;
+            GpuProgress.Value = fraction;
+            GpuNote.Text = "Testing your card first. " + status;
         }
     }
 
