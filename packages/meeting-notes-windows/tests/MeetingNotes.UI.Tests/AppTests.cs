@@ -24,7 +24,7 @@ public sealed class AppTests : IDisposable
     private string Meetings => Path.Combine(_vault, "Meetings");
     private string[] Notes => Directory.Exists(Meetings) ? Directory.GetFiles(Meetings, "*.md") : [];
 
-    private void Configure()
+    private void Configure(bool cardTested = true)
     {
         Directory.CreateDirectory(DataDir);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new
@@ -32,7 +32,7 @@ public sealed class AppTests : IDisposable
             Vault = _vault, MeetingsSubfolder = "Meetings", Language = "English",
             Model = Environment.GetEnvironmentVariable("MN_MODEL"),
             Engine = 1, OllamaModel = "qwen2.5:7b", DiagnosticLog = true,
-            UseGpu = true, GpuVerified = true,   // the runner has no card: every transcript here also proves the fallback
+            UseGpu = cardTested, GpuVerified = cardTested,   // the runner has no card: every transcript here also proves the fallback
         }));
     }
 
@@ -89,7 +89,7 @@ public sealed class AppTests : IDisposable
     [Fact]
     public void Testing_the_pc_recommends_models_that_can_be_applied()
     {
-        Configure();
+        Configure(cardTested: false);
         using var app = new AppDriver(Exe);
         OpenSettings(app);
         app.Get("SpeedTestButton").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
@@ -103,7 +103,7 @@ public sealed class AppTests : IDisposable
         Assert.True(app.Get("GpuCheck").IsEnabled);
         app.SetChecked("GpuCheck", true);
         Until("the card's test to start", () => app.Get("GpuNote").Name.StartsWith("Testing your card first"));
-        app.Get("GpuCheck").Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+        app.Get("GpuCheck").Focus();   // scrolls there
         app.Named("Stop testing the card", ControlType.Button);   // shown with the spinner while it runs
         Shot("testing the card");
         WaitFor("the advice", () => app.Find("SpeedApplyButton"), 420);
@@ -198,7 +198,7 @@ public sealed class AppTests : IDisposable
 
         OpenSettings(app);
         app.Expand("AdvancedExpander");
-        app.Named("Rename Olena", ControlType.Button).Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView();
+        app.Named("Rename Olena", ControlType.Button).Focus();   // scrolls there
         Shot("settings voices");
         app.ClickNamed("Rename Olena");
         app.DialogInput("Rename person").Patterns.Value.Pattern.SetValue("Olha");
