@@ -14,7 +14,7 @@ This repo ships these apps, versioned independently:
 
 ## macOS app
 
-### [0.51.0] - 2026-12-29
+### [0.51.0] - 2026-12-30
 
 #### Changed
 - **Recognize speakers (experimental) uses NVIDIA TitaNet Small** to tell voices apart. On
@@ -987,7 +987,7 @@ First release of the standalone macOS app.
 
 ## Windows app
 
-### [0.21.0] - 2026-12-29
+### [0.21.0] - 2026-12-30
 
 #### Added
 - **Recognize speakers (experimental).** Tells the other participants apart by voice:
